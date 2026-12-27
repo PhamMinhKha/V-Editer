@@ -1302,8 +1302,10 @@ pub struct Studio {
     /// A run painting the titles the monitor is missing is under way; see
     /// `Studio::paint_titles`.
     titles_painting: bool,
-    /// The revision and size the painter last ran for.
-    titles_tried: Option<(u64, u32, u32)>,
+    /// The revision, size and playhead frame the painter last ran for.
+    /// A Motion scene paints the frame under the playhead, so a seek is a
+    /// new attempt even when the document has not changed.
+    titles_tried: Option<(u64, u32, u32, i64)>,
     /// An inspector commit waiting to land: a knob being dragged commits
     /// on every move, and each commit was a command, an undo of the last,
     /// a rebuild of the mix and a full publish. The commit is held until
@@ -2146,6 +2148,8 @@ fn command_kind(command: &Command) -> &'static str {
         Command::AddTextClip { .. } => "Add text",
         Command::AddMotionTextClip { .. } => "Add motion text",
         Command::SetMotionTextSlot { .. } => "Edit motion text",
+        Command::AddMotionSceneClip { .. } => "Add Motion scene",
+        Command::SetMotionSceneSlot { .. } => "Edit Motion scene",
         Command::AddShapeClip { .. } => "Add shape",
         Command::AddLayerClip { sound: true, .. } => "Add audio effect layer",
         Command::AddLayerClip { .. } => "Add effect layer",
@@ -2522,6 +2526,23 @@ fn clip_edit_commands(item: ItemId, before: &Item, after: &Item, magnetic: bool)
                 .any(|old| old.key == slot.key && old.value == slot.value);
             if !unchanged {
                 commands.push(Command::SetMotionTextSlot {
+                    item,
+                    key: slot.key.clone(),
+                    value: slot.value.clone(),
+                });
+            }
+        }
+    }
+    if let (Content::MotionScene(now), Content::MotionScene(was)) =
+        (&after.content, &before.content)
+    {
+        for slot in &now.slots {
+            let unchanged = was
+                .slots
+                .iter()
+                .any(|old| old.key == slot.key && old.value == slot.value);
+            if !unchanged {
+                commands.push(Command::SetMotionSceneSlot {
                     item,
                     key: slot.key.clone(),
                     value: slot.value.clone(),

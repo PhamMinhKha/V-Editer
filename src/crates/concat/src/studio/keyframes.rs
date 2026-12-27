@@ -8,6 +8,15 @@ use concat_doc::model::{Ease, Key};
 
 use super::*;
 
+fn scene_colour(text: &str) -> slint::Color {
+    let hex = text.strip_prefix('#').unwrap_or(text);
+    if hex.len() < 6 {
+        return slint::Color::from_rgb_u8(255, 255, 255);
+    }
+    let byte = |at: usize| u8::from_str_radix(&hex[at..at + 2], 16).unwrap_or(255);
+    slint::Color::from_rgb_u8(byte(0), byte(2), byte(4))
+}
+
 /// The keys of the colour link of a clip's picture chain, and its place in
 /// the chain the inspector counts: what the Adjust panel keys.
 fn adjust_link(clip: &Item) -> Option<&Effect> {
@@ -1120,6 +1129,53 @@ impl Studio {
         (knobs, choices)
     }
 
+    /// Published text and colour slots of a Motion scene clip.
+    pub(super) fn scene_slot_rows(
+        &self,
+        scene: Option<&model::MotionScene>,
+    ) -> Vec<crate::ui::MotionSlotData> {
+        let Some(placed) = scene else {
+            return Vec::new();
+        };
+        let published =
+            concat_host::motion_scene::cached(std::path::Path::new(&placed.source)).ok();
+        let Some(published) = published else {
+            return Vec::new();
+        };
+        published
+            .slots
+            .iter()
+            .filter(|slot| {
+                matches!(
+                    slot.kind,
+                    concat_host::motion_scene::SlotKind::Text
+                        | concat_host::motion_scene::SlotKind::Color
+                )
+            })
+            .map(|slot| {
+                let held = placed.slots.iter().find(|held| held.key == slot.key);
+                let kind = match slot.kind {
+                    concat_host::motion_scene::SlotKind::Color => "color",
+                    _ => "text",
+                };
+                crate::ui::MotionSlotData {
+                    key: slot.key.as_str().into(),
+                    name: slot.name.as_str().into(),
+                    kind: kind.into(),
+                    text: match held.map(|held| &held.value) {
+                        Some(model::MotionValue::Text(words)) => words.as_str().into(),
+                        _ => slot.default.as_str().into(),
+                    },
+                    colour: match held.map(|held| &held.value) {
+                        Some(model::MotionValue::Color(color)) => doc_view::to_slint(*color),
+                        _ => scene_colour(&slot.default),
+                    },
+                    size: 1.0,
+                }
+            })
+            .collect()
+    }
+
     /// The published slots of a motion-text clip, as the inspector shows them.
     pub(super) fn motion_slot_rows(
         &self,
@@ -1289,10 +1345,18 @@ impl Studio {
             Content::MotionText(text) => Some(text),
             _ => None,
         };
-        let motion_slots = self.motion_slot_rows(motion_clip);
+        let scene_clip = match &clip.content {
+            Content::MotionScene(scene) => Some(scene),
+            _ => None,
+        };
+        let motion_slots = if scene_clip.is_some() {
+            self.scene_slot_rows(scene_clip)
+        } else {
+            self.motion_slot_rows(motion_clip)
+        };
         SelectedClipData {
             present: true,
-            motion_text: motion_clip.is_some(),
+            motion_text: motion_clip.is_some() || scene_clip.is_some(),
             motion_slots: ModelRc::new(VecModel::from(motion_slots)),
             batch: targets.len() as i32,
             level_only,

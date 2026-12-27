@@ -141,6 +141,7 @@ fn clip_of(
         // Drawn to pictures by the host; not drawn yet.
         Content::Title(_)
         | Content::MotionText(_)
+        | Content::MotionScene(_)
         | Content::Shape(_)
         | Content::Nest(_)
         | Content::Unknown { .. } => None,

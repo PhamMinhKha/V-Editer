@@ -251,10 +251,21 @@ impl MediaBin {
                 if paths.is_empty() || studio.session.is_none() {
                     return;
                 }
+                let mut media = Vec::new();
+                for path in paths {
+                    if concat_host::motion_scene::is_template(&path) {
+                        studio.place_motion_scene(&path);
+                    } else {
+                        media.push(path);
+                    }
+                }
+                if media.is_empty() {
+                    return;
+                }
                 let into = self.here(studio.committed());
                 self.importing += 1;
                 spawn_in_project(
-                    move || probe_all(files_under(&paths)),
+                    move || probe_all(files_under(&media)),
                     move |studio, _, _, files| {
                         studio.handle(Msg::Media(MediaMsg::Imported { into, files }));
                     },

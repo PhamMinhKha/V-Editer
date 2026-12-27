@@ -121,9 +121,12 @@ impl Studio {
         let Some(id) = self.sole_selection() else {
             return;
         };
-        let motion = self
-            .clip(&id)
-            .is_some_and(|clip| matches!(clip.content, Content::MotionText(_)));
+        let motion = self.clip(&id).is_some_and(|clip| {
+            matches!(
+                clip.content,
+                Content::MotionText(_) | Content::MotionScene(_)
+            )
+        });
         if !motion {
             return;
         }
@@ -133,17 +136,24 @@ impl Studio {
         self.commit_targets = vec![id.clone()];
         self.begin_echo();
         let key = key.to_owned();
-        self.echo_edit(&id, |clip| {
-            let Content::MotionText(text) = &mut clip.content else {
-                return;
-            };
-            text.set(key.clone(), value.clone());
-            let headline = text.headline().trim();
-            clip.name = if headline.is_empty() {
-                text.template.clone()
-            } else {
-                headline.to_owned()
-            };
+        self.echo_edit(&id, |clip| match &mut clip.content {
+            Content::MotionText(text) => {
+                text.set(key.clone(), value.clone());
+                let headline = text.headline().trim();
+                clip.name = if headline.is_empty() {
+                    text.template.clone()
+                } else {
+                    headline.to_owned()
+                };
+            }
+            Content::MotionScene(scene) => {
+                scene.set(key.clone(), value.clone());
+                let headline = scene.headline().trim();
+                if !headline.is_empty() && !headline.contains('/') {
+                    clip.name = headline.to_owned();
+                }
+            }
+            _ => {}
         });
         self.commit_pending = true;
         self.request_preview();

@@ -27,8 +27,9 @@ use concat_core::shader::RevealMap;
 use concat_media::SparseStill;
 
 use concat_doc::model::{
-    Color, Content, Item, ItemId, LineHead, Model, MotionText, ShapeKind, ShapeStyle, StrokeAlign,
-    StrokeDash, TextAlign, TextRun, Title, WordMotion, WordMotionKind, WordTime,
+    Color, Content, Item, ItemId, LineHead, Model, MotionScene, MotionText, MotionValue, ShapeKind,
+    ShapeStyle, StrokeAlign, StrokeDash, TextAlign, TextRun, Title, WordMotion, WordMotionKind,
+    WordTime,
 };
 use concat_export::{ClipKind, ExportClip};
 use concat_text::{Align, Figure, Fonts, TitleRun, TitleStyle, WordRect};
@@ -66,6 +67,8 @@ enum Painting<'a> {
     Shape(&'a ShapeStyle),
     /// A motion-text instance at one moment of its clip.
     Motion(&'a MotionText, MotionMoment),
+    /// An Apple Motion scene at one moment of its clip.
+    Scene(&'a MotionScene, f64),
 }
 
 /// When a motion-text share is painted: seconds into the clip, and the
@@ -81,7 +84,7 @@ impl<'a> Painting<'a> {
     fn text(self) -> Option<&'a Title> {
         match self {
             Painting::Title(title) | Painting::Spoken(title, _) => Some(title),
-            Painting::Shape(_) | Painting::Motion(_, _) => None,
+            Painting::Shape(_) | Painting::Motion(_, _) | Painting::Scene(_, _) => None,
         }
     }
 
@@ -305,7 +308,7 @@ impl Titles {
     /// each, for a `width` × `height` frame. One that fails to paint is left
     /// out and said once on stderr; the rest of the edit still renders.
     pub fn clips(&self, project: &Model, width: u32, height: u32) -> Vec<TitleClip> {
-        self.clips_with(project, width, height, false, true, None)
+        self.clips_with(project, width, height, false, true, None, None)
             .unwrap_or_default()
             .0
     }
@@ -321,7 +324,7 @@ impl Titles {
         height: u32,
         cancel: &AtomicBool,
     ) -> Option<Vec<TitleClip>> {
-        self.clips_with(project, width, height, false, true, Some(cancel))
+        self.clips_with(project, width, height, false, true, Some(cancel), None)
             .map(|(clips, _)| clips)
     }
 
@@ -331,7 +334,7 @@ impl Titles {
     /// and paints what is missing on a thread of its own, drawing what is
     /// there meanwhile.
     pub fn ready(&self, project: &Model, width: u32, height: u32) -> (Vec<TitleClip>, bool) {
-        self.clips_with(project, width, height, false, false, None)
+        self.clips_with(project, width, height, false, false, None, None)
             .unwrap_or_default()
     }
 
@@ -342,7 +345,7 @@ impl Titles {
     /// touches the disk, which is what makes a drag smooth: a PNG per
     /// pointer step, encoded, written and decoded again, was the lag.
     pub fn clips_live(&self, project: &Model, width: u32, height: u32) -> Vec<TitleClip> {
-        self.clips_with(project, width, height, true, true, None)
+        self.clips_with(project, width, height, true, true, None, None)
             .unwrap_or_default()
             .0
     }
@@ -351,8 +354,31 @@ impl Titles {
     /// memory already, and whether that is every one - what a window draws
     /// while [`Titles::paint_live_all`] paints the rest off its thread.
     pub fn ready_live(&self, project: &Model, width: u32, height: u32) -> (Vec<TitleClip>, bool) {
-        self.clips_with(project, width, height, true, false, None)
+        self.clips_with(project, width, height, true, false, None, None)
             .unwrap_or_default()
+    }
+
+    /// [`Titles::ready_live`] for the monitor: a Motion scene paints one
+    /// frame at a time, so only the frames from `at` through the next
+    /// `ahead` seconds are asked for. Captions and motion texts stay whole.
+    pub fn ready_live_at(
+        &self,
+        project: &Model,
+        width: u32,
+        height: u32,
+        at: f64,
+        ahead: f64,
+    ) -> (Vec<TitleClip>, bool) {
+        self.clips_with(
+            project,
+            width,
+            height,
+            true,
+            false,
+            None,
+            Some((at, at + ahead.max(0.0))),
+        )
+        .unwrap_or_default()
     }
 
     /// For a change in flight: [`Titles::clips_live`] when `most` titles or
@@ -373,9 +399,9 @@ impl Titles {
             // Count clips, not paintings: one motion-text clip is a
             // painting per frame of its entrance and exit, and counting
             // those left the clip being edited unpainted on the spot.
-            for (placed, key) in placed(project, &self.dirs)
+            for (placed, key) in placed(project, &self.dirs, None)
                 .into_iter()
-                .zip(self.keys_of(project, width, height))
+                .zip(self.keys_of(project, width, height, None))
             {
                 let Some((key, _)) = key else {
                     continue;
@@ -393,12 +419,70 @@ impl Titles {
         }
     }
 
+    /// [`Titles::clips_live_within`] for the frame under the playhead.
+    /// A Motion scene is one clip and hundreds of paintings, so counting
+    /// the clip as one would paint every frame on the window's thread.
+    pub fn clips_live_within_at(
+        &self,
+        project: &Model,
+        width: u32,
+        height: u32,
+        most: usize,
+        at: f64,
+        ahead: f64,
+    ) -> (Vec<TitleClip>, bool) {
+        let window = Some((at, at + ahead.max(0.0)));
+        let missing = {
+            let live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+            let mut clips = HashSet::new();
+            for (placed, key) in placed(project, &self.dirs, window)
+                .into_iter()
+                .zip(self.keys_of(project, width, height, window))
+            {
+                let Some((key, _)) = key else {
+                    continue;
+                };
+                if !live.has(key) {
+                    clips.insert(placed.id);
+                }
+            }
+            clips.len()
+        };
+        if missing <= most {
+            (
+                self.clips_with(project, width, height, true, true, None, window)
+                    .unwrap_or_default()
+                    .0,
+                true,
+            )
+        } else {
+            self.ready_live_at(project, width, height, at, ahead)
+        }
+    }
+
     /// Paints in memory every title on the timeline not painted there yet,
     /// on every core: the work [`Titles::ready_live`] leaves.
     pub fn paint_live_all(&self, project: &Model, width: u32, height: u32) {
-        let keys = self.keys_of(project, width, height);
+        let keys = self.keys_of(project, width, height, None);
         self.paint_ahead(project, width, height, true, &keys, &|| false);
         // One alone is left to the pass by paint_ahead; paint it here.
+        for (key, painting) in keys.into_iter().flatten() {
+            if !self.live.lock().unwrap_or_else(|e| e.into_inner()).has(key) {
+                let mut fonts = self.fonts.lock().unwrap_or_else(|e| e.into_inner());
+                let fonts = self.fonts_for(project, &mut fonts);
+                if let Err(error) = self.paint_live(fonts, key, painting, width, height) {
+                    log::warn!("title: {error}");
+                }
+            }
+        }
+    }
+
+    /// Paints the live pictures the monitor needs around `at`, leaving
+    /// the rest of a Motion scene for when the playhead reaches them.
+    pub fn paint_live_window(&self, project: &Model, width: u32, height: u32, at: f64, ahead: f64) {
+        let window = Some((at, at + ahead.max(0.0)));
+        let keys = self.keys_of(project, width, height, window);
+        self.paint_ahead(project, width, height, true, &keys, &|| false);
         for (key, painting) in keys.into_iter().flatten() {
             if !self.live.lock().unwrap_or_else(|e| e.into_inner()).has(key) {
                 let mut fonts = self.fonts.lock().unwrap_or_else(|e| e.into_inner());
@@ -638,12 +722,13 @@ impl Titles {
         live: bool,
         paint: bool,
         cancel: Option<&AtomicBool>,
+        window: Option<(f64, f64)>,
     ) -> Option<(Vec<TitleClip>, bool)> {
         let stopped = || cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed));
         if live {
             self.live.lock().unwrap_or_else(|e| e.into_inner()).begin();
         }
-        let keys = self.keys_of(project, width, height);
+        let keys = self.keys_of(project, width, height, window);
         if paint {
             self.paint_ahead(project, width, height, live, &keys, &stopped);
         }
@@ -660,7 +745,7 @@ impl Titles {
             .view
             .showing
             .map_or(0, |sequence| project.lanes.index().of(sequence).count());
-        for (placed, key) in placed(project, &self.dirs).into_iter().zip(keys) {
+        for (placed, key) in placed(project, &self.dirs, window).into_iter().zip(keys) {
             let Placed {
                 id,
                 item: clip,
@@ -980,6 +1065,7 @@ impl Titles {
                     glyphs: Vec::new(),
                 }
             }
+            Painting::Scene(scene, at) => scene_frame(fonts, scene, width, height, at)?,
         };
         let art = Art {
             block: (rendered.block_width, rendered.block_height),
@@ -1088,6 +1174,22 @@ impl Titles {
                     block_height: painted.block_height,
                     block_dx: painted.block_dx,
                     block_dy: painted.block_dy,
+                    words: Vec::new(),
+                    runs: Vec::new(),
+                    glyphs: Vec::new(),
+                }
+            }
+            Painting::Scene(scene, at) => {
+                let rendered = scene_frame(fonts, scene, width, height, at)?;
+                concat_text::Rendered {
+                    png: encode_scene(&rendered)?,
+                    width: rendered.width,
+                    height: rendered.height,
+                    overscan: 1.0,
+                    block_width: rendered.block_width,
+                    block_height: rendered.block_height,
+                    block_dx: rendered.block_dx,
+                    block_dy: rendered.block_dy,
                     words: Vec::new(),
                     runs: Vec::new(),
                     glyphs: Vec::new(),
@@ -1256,6 +1358,7 @@ impl Titles {
         project: &'a Model,
         width: u32,
         height: u32,
+        window: Option<(f64, f64)>,
     ) -> Vec<Option<(u64, Painting<'a>)>> {
         let mut faces = Vec::new();
         for font in &project.fonts {
@@ -1271,7 +1374,7 @@ impl Titles {
                 faces.push(0);
             }
         }
-        keys_of(project, &self.dirs, &faces, width, height)
+        keys_of(project, &self.dirs, &faces, width, height, window)
     }
 
     fn remember(&self, key: u64, art: Art) {
@@ -1280,6 +1383,56 @@ impl Titles {
             .unwrap_or_else(|e| e.into_inner())
             .insert(key, art);
     }
+}
+
+/// Paint one moment of a placed Motion scene.
+fn scene_frame(
+    fonts: &Fonts,
+    placed: &MotionScene,
+    width: u32,
+    height: u32,
+    at: f64,
+) -> Result<concat_text::RenderedFrame, String> {
+    let scene = crate::motion_scene::cached(Path::new(&placed.source))?;
+    let mut overrides = crate::motion_scene::Overrides::default();
+    for slot in &placed.slots {
+        let value = match &slot.value {
+            MotionValue::Text(text) => text.clone(),
+            MotionValue::Color(color) => {
+                format!("#{:02x}{:02x}{:02x}", color.r, color.g, color.b)
+            }
+            MotionValue::Size(_) => continue,
+        };
+        overrides.values.insert(slot.key.clone(), value);
+    }
+    let painted = crate::motion_scene::paint(fonts, &scene, &overrides, width, height, at)?;
+    Ok(concat_text::RenderedFrame {
+        rgba: painted.rgba,
+        width: painted.width,
+        height: painted.height,
+        overscan: 1.0,
+        block_width: painted.block_width,
+        block_height: painted.block_height,
+        block_dx: painted.block_dx,
+        block_dy: painted.block_dy,
+        words: Vec::new(),
+        runs: Vec::new(),
+        glyphs: Vec::new(),
+    })
+}
+
+fn encode_scene(frame: &concat_text::RenderedFrame) -> Result<Vec<u8>, String> {
+    let mut png = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut png, frame.width, frame.height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().map_err(|error| error.to_string())?;
+        writer
+            .write_image_data(&frame.rgba)
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(png)
 }
 
 /// Everything the pixels depend on, hashed. Placement and timing are left
@@ -1295,8 +1448,9 @@ fn keys_of<'a>(
     faces: &[u8],
     width: u32,
     height: u32,
+    window: Option<(f64, f64)>,
 ) -> Vec<Option<(u64, Painting<'a>)>> {
-    placed(project, dirs)
+    placed(project, dirs, window)
         .into_iter()
         .map(|placed| {
             let painting = match (&placed.item.content, placed.word, placed.motion) {
@@ -1317,6 +1471,7 @@ fn keys_of<'a>(
                         length: concat_doc::TickDur::from(placed.item.len).display_seconds(),
                     },
                 ),
+                (Content::MotionScene(scene), _, Some(share)) => Painting::Scene(scene, share.at),
                 _ => return None,
             };
             Some((key_of(faces, painting, width, height), painting))
@@ -1409,10 +1564,27 @@ fn word_parts(item: &Item, title: &Title, tint: Option<Color>) -> Vec<WordPart> 
         .collect()
 }
 
+/// Whether a Motion scene share overlaps the monitor's window. Export
+/// passes none and keeps every frame.
+fn share_overlaps(
+    item: &Item,
+    share: crate::motion_texts::Share,
+    window: Option<(f64, f64)>,
+) -> bool {
+    let Some((from, to)) = window else {
+        return true;
+    };
+    let start = item.start.display_seconds();
+    let length = concat_doc::TickDur::from(item.len).display_seconds();
+    let share_from = start + share.from * length;
+    let share_to = start + share.to * length;
+    share_to > from && share_from < to.max(from + 1e-6)
+}
+
 /// Every item of the sequence showing, lane by lane from the bottom and in
 /// time order on each: the order the flattener lists them in. A title
 /// drawn a word at a time is there once a word, in order.
-fn placed<'a>(model: &'a Model, dirs: &AppDirs) -> Vec<Placed<'a>> {
+fn placed<'a>(model: &'a Model, dirs: &AppDirs, window: Option<(f64, f64)>) -> Vec<Placed<'a>> {
     let Some(sequence) = model.view.showing else {
         return Vec::new();
     };
@@ -1452,6 +1624,21 @@ fn placed<'a>(model: &'a Model, dirs: &AppDirs) -> Vec<Placed<'a>> {
                         let length = concat_doc::TickDur::from(item.len).display_seconds();
                         let package = crate::motion_texts::find(dirs, &text.template);
                         for share in crate::motion_texts::shares(package.as_ref(), length, fps) {
+                            out.push(Placed {
+                                id,
+                                item,
+                                index,
+                                visible,
+                                word: None,
+                                motion: Some(share),
+                            });
+                        }
+                    } else if matches!(item.content, Content::MotionScene(_)) {
+                        let length = concat_doc::TickDur::from(item.len).display_seconds();
+                        for share in crate::motion_scene::frame_shares(length, fps) {
+                            if !share_overlaps(item, share, window) {
+                                continue;
+                            }
                             out.push(Placed {
                                 id,
                                 item,
@@ -1548,6 +1735,16 @@ fn key_of(faces: &[u8], painting: Painting<'_>, width: u32, height: u32) -> u64 
         Painting::Motion(text, moment) => {
             bytes.extend_from_slice(b"motion:");
             bytes.extend_from_slice(format!("{text:?}:{moment:?}").as_bytes());
+        }
+        Painting::Scene(scene, at) => {
+            bytes.extend_from_slice(b"scene:");
+            bytes.extend_from_slice(format!("{scene:?}:{at}").as_bytes());
+            if let Ok(meta) = std::fs::metadata(&scene.source)
+                && let Ok(modified) = meta.modified()
+                && let Ok(elapsed) = modified.duration_since(std::time::UNIX_EPOCH)
+            {
+                bytes.extend_from_slice(&elapsed.as_secs().to_le_bytes());
+            }
         }
     }
     bytes.push(0);
@@ -2323,7 +2520,7 @@ mod tests {
         });
         let titles = Titles::new(&dirs);
         let key = |titles: &Titles| {
-            titles.keys_of(doc.model(), 640, 360)[0]
+            titles.keys_of(doc.model(), 640, 360, None)[0]
                 .as_ref()
                 .expect("the title")
                 .0
@@ -2699,7 +2896,7 @@ mod tests {
         let dirs = scratch("variety");
         let tints = |doc: &Doc| -> Vec<Color> {
             let mut seen = Vec::new();
-            for placed in placed(doc.model(), &dirs) {
+            for placed in placed(doc.model(), &dirs, None) {
                 if let Some(tint) = placed.word.and_then(|word| word.tint)
                     && placed
                         .word
