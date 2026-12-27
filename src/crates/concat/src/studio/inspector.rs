@@ -118,23 +118,35 @@ impl Studio {
     }
 
     fn set_motion_slot(&mut self, key: &str, value: model::MotionValue) {
-        let Some(id) = self
-            .sole_selection()
-            .and_then(|id| doc_view::parse::<ItemId>(&id))
-        else {
+        let Some(id) = self.sole_selection() else {
             return;
         };
         let motion = self
-            .clip(&id.to_string())
+            .clip(&id)
             .is_some_and(|clip| matches!(clip.content, Content::MotionText(_)));
         if !motion {
             return;
         }
-        self.apply(Command::SetMotionTextSlot {
-            item: id,
-            key: key.to_owned(),
-            value,
+        // On the echo, like a title being typed: the monitor follows each
+        // keystroke, and the commit waits for the way out of the field so
+        // a slot is one undo step rather than one per letter.
+        self.commit_targets = vec![id.clone()];
+        self.begin_echo();
+        let key = key.to_owned();
+        self.echo_edit(&id, |clip| {
+            let Content::MotionText(text) = &mut clip.content else {
+                return;
+            };
+            text.set(key.clone(), value.clone());
+            let headline = text.headline().trim();
+            clip.name = if headline.is_empty() {
+                text.template.clone()
+            } else {
+                headline.to_owned()
+            };
         });
+        self.commit_pending = true;
+        self.request_preview();
     }
 
     /// The words typed into the Text tab's box, with where the caret ended

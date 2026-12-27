@@ -55,6 +55,10 @@ impl Studio {
         let clips = if cached {
             std::sync::Arc::clone(&self.flat.as_ref().expect("checked").3)
         } else {
+            // Rebuilt with this flattening: a motion clip is many pictures,
+            // and the box is the largest of them, the hold rather than the
+            // last frame of the exit.
+            self.title_blocks.clear();
             let mut clips =
                 doc_view::flattened(bare.as_ref().unwrap_or(self.doc()), Some(&project_dir));
             // Titles, painted to pictures and rejoined; see concat-host's
@@ -84,8 +88,15 @@ impl Studio {
                     .ready_live(bare.as_ref().unwrap_or(self.doc()), width, height)
             };
             for title in titles {
-                self.title_blocks
-                    .insert(title.clip_id.to_string(), (title.block, title.offset));
+                let id = title.clip_id.to_string();
+                let area = title.block.0.saturating_mul(title.block.1);
+                let keep = self
+                    .title_blocks
+                    .get(&id)
+                    .is_some_and(|(block, _)| block.0.saturating_mul(block.1) > area);
+                if !keep {
+                    self.title_blocks.insert(id, (title.block, title.offset));
+                }
                 if let Some(held) = title.held {
                     self.host
                         .monitor

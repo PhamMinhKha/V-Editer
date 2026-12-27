@@ -675,6 +675,8 @@ struct LayerForm {
     color: Option<String>,
     align: Option<String>,
     shadow: Option<bool>,
+    /// Longest line before the words wrap, a share of the frame's width.
+    max_width: Option<f64>,
     font: Option<String>,
     shape: Option<String>,
     width: Option<f64>,
@@ -718,6 +720,7 @@ impl LayerForm {
                         _ => TextAlign::Center,
                     },
                     shadow: self.shadow.unwrap_or(fallback.shadow),
+                    max_width: self.max_width.unwrap_or(fallback.max_width),
                     font_family: self.font.clone().unwrap_or(fallback.font_family),
                     plate: None,
                     ..fallback
@@ -1515,5 +1518,25 @@ file = "../secret.png"
         .expect("before");
         let after = paint(&fonts, &dirs, &edited, 320, 180, 1.5, lower.duration).expect("after");
         assert_ne!(before.rgba, after.rgba, "slots change the hold");
+        // The bar is wider than the words: the stage box has to cover both.
+        assert!(
+            before.block_width > 90 && before.block_width < 200,
+            "lower third hold is {}px wide",
+            before.block_width
+        );
+        let gone = paint(
+            &fonts,
+            &dirs,
+            &instance(lower),
+            320,
+            180,
+            lower.duration,
+            lower.duration,
+        )
+        .expect("exit");
+        assert!(
+            gone.block_width < before.block_width,
+            "the last frame of the exit is not the hold"
+        );
     }
 }

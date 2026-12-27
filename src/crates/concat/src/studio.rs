@@ -888,6 +888,9 @@ pub struct Models {
     pub recents: Rc<VecModel<RecentProjectData>>,
     /// The Text page's cards, as its shelf and its search let through.
     pub text_cards: Rc<VecModel<TextCardData>>,
+    /// The selected motion-text clip's published slots, kept and synced so
+    /// a field being typed in is not rebuilt under the caret.
+    pub motion_slots: Rc<VecModel<crate::ui::MotionSlotData>>,
     /// Its shelves, by name.
     pub text_groups: Rc<VecModel<SharedString>>,
     /// The Text tab's styles, and the shown title's look; see `look_panel`.
@@ -985,6 +988,7 @@ impl Models {
             dividers: Rc::new(VecModel::default()),
             recents: Rc::new(VecModel::default()),
             text_cards: Rc::new(VecModel::default()),
+            motion_slots: Rc::new(VecModel::default()),
             text_groups: Rc::new(VecModel::default()),
             look_cards: Rc::new(VecModel::default()),
             look_palette: Rc::new(VecModel::default()),
@@ -2508,6 +2512,22 @@ fn clip_edit_commands(item: ItemId, before: &Item, after: &Item, magnetic: bool)
         && doc_view::title(before) != Some(title)
     {
         patch.title = Some(title.clone());
+    }
+    if let (Content::MotionText(now), Content::MotionText(was)) = (&after.content, &before.content)
+    {
+        for slot in &now.slots {
+            let unchanged = was
+                .slots
+                .iter()
+                .any(|old| old.key == slot.key && old.value == slot.value);
+            if !unchanged {
+                commands.push(Command::SetMotionTextSlot {
+                    item,
+                    key: slot.key.clone(),
+                    value: slot.value.clone(),
+                });
+            }
+        }
     }
     if after.effects != before.effects {
         patch.effects = Some(doc_view::chain_owned(&after.effects));

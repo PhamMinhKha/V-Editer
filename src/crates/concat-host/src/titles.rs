@@ -369,12 +369,22 @@ impl Titles {
     ) -> (Vec<TitleClip>, bool) {
         let missing = {
             let live = self.live.lock().unwrap_or_else(|e| e.into_inner());
-            let mut seen = HashSet::new();
-            self.keys_of(project, width, height)
+            let mut clips = HashSet::new();
+            // Count clips, not paintings: one motion-text clip is a
+            // painting per frame of its entrance and exit, and counting
+            // those left the clip being edited unpainted on the spot.
+            for (placed, key) in placed(project, &self.dirs)
                 .into_iter()
-                .flatten()
-                .filter(|(key, _)| seen.insert(*key) && !live.has(*key))
-                .count()
+                .zip(self.keys_of(project, width, height))
+            {
+                let Some((key, _)) = key else {
+                    continue;
+                };
+                if !live.has(key) {
+                    clips.insert(placed.id);
+                }
+            }
+            clips.len()
         };
         if missing <= most {
             (self.clips_live(project, width, height), true)
@@ -705,6 +715,17 @@ impl Titles {
                 self.painted(project, key, painting, width, height)
                     .map(|(path, art)| (path, art, None))
             };
+            let rest = match &clip.content {
+                Content::MotionText(text) if motion.is_some() => self.motion_rest(
+                    project,
+                    text,
+                    concat_doc::TickDur::from(clip.len).display_seconds(),
+                    width,
+                    height,
+                    live,
+                ),
+                _ => None,
+            };
             let base = picture_base(clip, index);
             let (path, art, held) = match painted {
                 Ok(art) => art,
@@ -817,8 +838,11 @@ impl Titles {
                     }
                     (None, _) => whole,
                 },
-                block: art.block,
-                offset: art.offset,
+                // The stage box is the composition at rest. An entrance
+                // frame can ink a wide smear while a layer slides, and
+                // the last exit frame can be only the words.
+                block: rest.map_or(art.block, |rest| rest.0),
+                offset: rest.map_or(art.offset, |rest| rest.1),
                 held,
             });
         }
@@ -852,6 +876,56 @@ impl Titles {
             .unwrap_or_else(|e| e.into_inner())
             .get(key)?;
         Some((path, art, held))
+    }
+
+    /// The motion-text composition at rest: after the entrance, before the
+    /// exit. The stage box and the hit target use this, not whichever
+    /// frame of the move happens to ink the most pixels.
+    fn motion_rest(
+        &self,
+        project: &Model,
+        text: &MotionText,
+        length: f64,
+        width: u32,
+        height: u32,
+        live: bool,
+    ) -> Option<((u32, u32), (i32, i32))> {
+        let package = crate::motion_texts::find(&self.dirs, &text.template);
+        let enter = package
+            .as_ref()
+            .map(|package| crate::motion_texts::spans(package, length).0)
+            .unwrap_or(0.0);
+        let painting = Painting::Motion(
+            text,
+            MotionMoment {
+                at: enter.min(length),
+                length,
+            },
+        );
+        let mut faces = Vec::new();
+        for font in &project.fonts {
+            faces.extend_from_slice(font.family.as_bytes());
+            faces.push(0);
+            faces.extend_from_slice(font.path.as_bytes());
+            faces.push(0);
+            if let Some(file) = self.font_at(&font.path)
+                && file != Path::new(&font.path)
+            {
+                faces.extend_from_slice(file.to_string_lossy().as_bytes());
+                faces.push(0);
+            }
+        }
+        let key = key_of(&faces, painting, width, height);
+        let art = if live {
+            self.painted_live(project, key, painting, width, height)
+                .ok()
+                .map(|(_, art, _)| art)
+        } else {
+            self.painted(project, key, painting, width, height)
+                .ok()
+                .map(|(_, art)| art)
+        }?;
+        Some((art.block, art.offset))
     }
 
     /// Paints one style in memory with `fonts`, and keeps it under `key`.

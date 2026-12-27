@@ -33,10 +33,39 @@ export component MotionPanel inherits VerticalLayout {
                         text: slot.text;
                         color: Theme.fg;
                         font-size: Theme.fs;
-                        edited => { root.set-text(slot.key, self.text); }
+                        single-line: true;
+                        // Typing breaks the `text` binding. The field is
+                        // reseeded when another clip is selected, and an
+                        // undo while it is not focused writes the slot
+                        // back; while it has focus the caret stays put.
+                        property <string> clip-id: root.selected.id;
+                        property <string> words: slot.text;
+                        property <string> typed-for;
+                        changed clip-id => {
+                            self.text = slot.text;
+                            self.typed-for = "";
+                        }
+                        changed words => {
+                            if (!self.has-focus) {
+                                self.text = self.words;
+                            }
+                        }
+                        edited => {
+                            self.typed-for = root.selected.id;
+                            root.set-text(slot.key, self.text);
+                        }
                         accepted => {
                             root.set-text(slot.key, self.text);
                             root.commit();
+                        }
+                        changed has-focus => {
+                            if (!self.has-focus) {
+                                if (self.typed-for == root.selected.id) {
+                                    root.set-text(slot.key, self.text);
+                                }
+                                self.typed-for = "";
+                                root.commit();
+                            }
                         }
                     }
                 }
@@ -56,7 +85,10 @@ export component MotionPanel inherits VerticalLayout {
                     step: 0.05;
                     default-value: 1;
                     fmt: ParamFormat.rate;
-                    changed(value) => { root.set-size(slot.key, value); }
+                    changed(value) => {
+                        root.set-size(slot.key, value);
+                        root.commit();
+                    }
                 }
             }
         }

@@ -35,7 +35,7 @@ kind = "shape"
 shape = "square"
 x = -0.22
 y = 0.32
-width = 0.38
+width = 0.62
 height = 0.14
 fill = "#ff5a36"
 corner = 0.12
@@ -45,7 +45,7 @@ exit = "slide-left"
 [[layer]]
 id = "title"
 kind = "text"
-x = -0.22
+x = -0.37
 y = 0.295
 text = "Your name"
 size = 0.042
@@ -60,7 +60,7 @@ unit = "block"
 [[layer]]
 id = "subtitle"
 kind = "text"
-x = -0.22
+x = -0.37
 y = 0.352
 text = "Your role"
 size = 0.028

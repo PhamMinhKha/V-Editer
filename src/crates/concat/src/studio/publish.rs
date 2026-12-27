@@ -565,7 +565,16 @@ impl Studio {
             None => DropData::default(),
         });
 
-        editor.set_selected_clip(self.selected());
+        let motion = self.sole_selection().and_then(|id| {
+            self.clip(&id).and_then(|clip| match &clip.content {
+                Content::MotionText(text) => Some(text),
+                _ => None,
+            })
+        });
+        sync(&models.motion_slots, self.motion_slot_rows(motion));
+        let mut selected = self.selected();
+        selected.motion_slots = ModelRc::from(models.motion_slots.clone());
+        editor.set_selected_clip(selected);
         editor.set_selected_transition(self.selected_transition_data());
         let (knobs, choices) = self.transition_knobs();
         sync(&models.transition_knobs, knobs);
