@@ -34,8 +34,8 @@ use crate::model::{
     Enhanced, Entry, Finish, Folder, FolderId, Font, Frame, Gradient, GraphFault, Heard, HeldId,
     Item, ItemId, Key, Lane, LaneId, LineHead, Link, LinkKind, Loop, Marker, MarkerId, Mask,
     MaskId, MaskMode, MaskShape, MaskSource, Media, MediaCut, MediaId, MediaKind, MediaOrigin,
-    Motion, MotionSlot, MotionText, MotionValue, Move, Nest, OrderKey, Param, Picture, PlateCut,
-    Raw, Residual, Sequence, SequenceId, ShapeKind, ShapeShadow, ShapeStyle, Size, Sound,
+    Motion, MotionScene, MotionSlot, MotionText, MotionValue, Move, Nest, OrderKey, Param, Picture,
+    PlateCut, Raw, Residual, Sequence, SequenceId, ShapeKind, ShapeShadow, ShapeStyle, Size, Sound,
     SoundStream, Speed, SpeedGraph, SpeedPoint, Stabilize, Stroke, StrokeAlign, StrokeDash,
     Subject, Take, TextAlign, TextBlend, TextCase, TextDepth, TextOutline, TextRun, TextShadow,
     TimeCurve, TimeMap, TimePoint, TimedWord, Title, VarietyOrder, VoiceKind, VoiceMix, WordLook,
@@ -859,6 +859,7 @@ impl Form for Content {
             Content::Nest(nest) => put_choice(out, "nest", |out| nest.put(out)),
             Content::Title(title) => put_choice(out, "title", |out| title.put(out)),
             Content::MotionText(text) => put_choice(out, "motion_text", |out| text.put(out)),
+            Content::MotionScene(scene) => put_choice(out, "motion_scene", |out| scene.put(out)),
             Content::Shape(shape) => put_choice(out, "shape", |out| shape.put(out)),
             Content::Layer => out.string("layer"),
             Content::SoundLayer => out.string("sound_layer"),
@@ -898,6 +899,9 @@ impl Form for Content {
             "nest" => read(cx, |v, cx| Nest::get(v, cx).map(Content::Nest)),
             "title" => read(cx, |v, cx| Title::get(v, cx).map(Content::Title)),
             "motion_text" => read(cx, |v, cx| MotionText::get(v, cx).map(Content::MotionText)),
+            "motion_scene" => read(cx, |v, cx| {
+                MotionScene::get(v, cx).map(Content::MotionScene)
+            }),
             "shape" => read(cx, |v, cx| ShapeStyle::get(v, cx).map(Content::Shape)),
             "transition" => read(cx, |v, cx| Effect::get(v, cx).map(Content::Transition)),
             "layer" | "sound_layer" => wrong("is a kind with no settings"),
@@ -1199,6 +1203,7 @@ over!(Picture = Picture::default();
     offset_x, offset_y, scale, rotation, stretch_x, stretch_y, opacity, flip_h, flip_v, blend,
     crop, cutout, stabilize, background, motion);
 over!(MotionText = MotionText::default(); template, version, slots);
+over!(MotionScene = MotionScene::default(); source, slots);
 
 part!(MotionSlot { key, value });
 

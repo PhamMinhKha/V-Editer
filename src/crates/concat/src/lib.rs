@@ -109,7 +109,7 @@ use ui::*;
 /// The media files offered by the Import dialog.
 const IMPORT_MEDIA_EXTENSIONS: &[&str] = &[
     "mp4", "mov", "mkv", "webm", "avi", "m4v", "mts", "m2ts", "mp3", "wav", "aac", "m4a", "flac",
-    "ogg", "png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "svg",
+    "ogg", "png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "svg", "motn",
 ];
 
 /// Asks for files for the bin; see `host::pick_files_then`.

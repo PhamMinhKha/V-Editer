@@ -181,6 +181,7 @@ fn kind(document: &Model, item: &Item) -> &'static str {
         },
         Content::Title(_) => "text",
         Content::MotionText(_) => "motionText",
+        Content::MotionScene(_) => "motionScene",
         Content::Shape(_) => "shape",
         Content::Layer => "layer",
         Content::SoundLayer => "soundLayer",
@@ -240,6 +241,7 @@ fn clip(document: &Model, id: ItemId, item: &Item) -> Value {
             serde_json::to_value(wire::TextStyle::of(title)).unwrap_or_default(),
         ),
         Content::MotionText(text) => put("template", json!(text.template)),
+        Content::MotionScene(scene) => put("source", json!(scene.source)),
         Content::Shape(_)
         | Content::Layer
         | Content::SoundLayer

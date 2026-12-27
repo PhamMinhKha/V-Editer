@@ -6,6 +6,15 @@ use concat_doc::model::{CutIn, FolderId, MediaKind};
 
 use super::*;
 
+fn parse_scene_colour(text: &str) -> model::Color {
+    let hex = text.strip_prefix('#').unwrap_or(text);
+    if hex.len() < 6 {
+        return model::Color::WHITE;
+    }
+    let byte = |at: usize| u8::from_str_radix(&hex[at..at + 2], 16).unwrap_or(255);
+    model::Color::rgb(byte(0), byte(2), byte(4))
+}
+
 /// The library package or style a plan lays down, where it lays one: a
 /// file's id, a shape's and a sound's are none of the library's.
 fn package_in(plan: &DropPlan) -> &str {
@@ -386,6 +395,61 @@ impl Studio {
             offset_y: None,
             text,
         })
+    }
+
+    /// Copies an Apple Motion template into the project and places it.
+    pub fn place_motion_scene(&mut self, path: &std::path::Path) {
+        let Some(session) = self.session.as_ref() else {
+            return;
+        };
+        let into = std::path::PathBuf::from(session.path()).join("motion");
+        let copied = match concat_host::motion_scene::install(path, &into) {
+            Ok(copied) => copied,
+            Err(error) => {
+                self.notify(&error, true);
+                return;
+            }
+        };
+        let scene = match concat_host::motion_scene::open(&copied) {
+            Ok(scene) => scene,
+            Err(error) => {
+                self.notify(&error, true);
+                return;
+            }
+        };
+        let slots = scene
+            .slots
+            .iter()
+            .filter_map(|slot| {
+                let value = match slot.kind {
+                    concat_host::motion_scene::SlotKind::Text => {
+                        model::MotionValue::Text(slot.default.clone())
+                    }
+                    concat_host::motion_scene::SlotKind::Color => {
+                        model::MotionValue::Color(parse_scene_colour(&slot.default))
+                    }
+                    concat_host::motion_scene::SlotKind::Image
+                    | concat_host::motion_scene::SlotKind::Other => return None,
+                };
+                Some(model::MotionSlot {
+                    key: slot.key.clone(),
+                    value,
+                })
+            })
+            .collect();
+        let placed = model::MotionScene {
+            source: copied.to_string_lossy().into_owned(),
+            slots,
+        };
+        let start = doc_view::tick(f64::from(self.playhead));
+        let len = doc_view::len(scene.duration);
+        self.apply_making(Command::AddMotionSceneClip {
+            start,
+            len: Some(len),
+            lane: None,
+            above: true,
+            scene: placed,
+        });
     }
 
     /// Places a title in the look a preset names - "default" for the plain

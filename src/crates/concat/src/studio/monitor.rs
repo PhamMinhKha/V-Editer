@@ -45,8 +45,10 @@ impl Studio {
         // in flight - the echo - is not the document, and flattens fresh.
         // Compare, held, is a document of its own for as long as it is.
         let bare = self.ungraded_doc();
+        let scene_frame = self.motion_scene_frame();
         let cached = self.echo.is_none()
             && bare.is_none()
+            && scene_frame.is_none()
             && self
                 .flat
                 .as_ref()
@@ -68,24 +70,34 @@ impl Studio {
             // one painting - where each quality, and each change in flight,
             // painted every caption again at its own size. Held in memory
             // as its words alone, and handed to the monitor once each.
+            let ahead = 3.0 / doc_view::rate(bare.as_ref().unwrap_or(self.doc())).max(1.0);
+            let at = f64::from(self.playhead);
             let (titles, complete) = if self.echo.is_some() {
                 // A change in flight: the title being changed is painted
                 // on the spot, the rest are the paintings already held. A
                 // timeline not painted yet is left to the painter below.
-                self.host.titles.clips_live_within(
+                // A Motion scene is asked for the frame under the playhead
+                // alone: painting every frame of it here held the window.
+                self.host.titles.clips_live_within_at(
                     bare.as_ref().unwrap_or(self.doc()),
                     width,
                     height,
                     LIVE_AT_ONCE,
+                    at,
+                    ahead,
                 )
             } else {
                 // The titles painted already; the rest are painted on a
                 // thread of their own and the frame asked for again when
                 // they are in. A transcribed interview is hundreds of
                 // captions, and painting them here held the window.
-                self.host
-                    .titles
-                    .ready_live(bare.as_ref().unwrap_or(self.doc()), width, height)
+                self.host.titles.ready_live_at(
+                    bare.as_ref().unwrap_or(self.doc()),
+                    width,
+                    height,
+                    at,
+                    ahead,
+                )
             };
             for title in titles {
                 let id = title.clip_id.to_string();
@@ -108,7 +120,7 @@ impl Studio {
             let clips = std::sync::Arc::new(clips);
             // Kept only once every title is in it, so the frame after the
             // painter is done flattens again and finds them.
-            if self.echo.is_none() && bare.is_none() && painted_all {
+            if self.echo.is_none() && bare.is_none() && painted_all && scene_frame.is_none() {
                 self.flat = Some((self.revision, width, height, std::sync::Arc::clone(&clips)));
             }
             clips
@@ -164,15 +176,37 @@ impl Studio {
         Some((clips, settings))
     }
 
+    /// The playhead's frame when a Motion scene is on the timeline, so the
+    /// monitor does not reuse a flattening made for another frame of it.
+    fn motion_scene_frame(&self) -> Option<i64> {
+        let doc = self.doc();
+        let sequence = doc.view.showing?;
+        let has_scene = doc.items.ids().any(|id| {
+            doc.items.get(id).is_some_and(|item| {
+                doc.lanes
+                    .get(item.lane)
+                    .is_some_and(|lane| lane.sequence == sequence)
+                    && matches!(item.content, Content::MotionScene(_))
+            })
+        });
+        if !has_scene {
+            return None;
+        }
+        let fps = doc_view::rate(doc).max(1.0);
+        Some((f64::from(self.playhead) * fps + 1e-6).floor() as i64)
+    }
+
     /// Paints the titles the monitor does not have yet, at `width` by
     /// `height`, on every core and off the window's thread, and asks for
     /// the frame again when they are done. One run at a time: a frame asked
     /// for meanwhile shows what is painted and leaves the run to finish.
     fn paint_titles(&mut self, width: u32, height: u32) {
-        // Once a document revision and size: a title that will not paint
-        // stays missing, and must not send the painter round again for
-        // every frame after.
-        let attempt = (self.revision, width, height);
+        // Once a document revision, size and playhead frame: a title that
+        // will not paint stays missing, and a Motion scene paints again
+        // when the playhead moves to a frame that was not in the last window.
+        let fps = doc_view::rate(self.doc()).max(1.0);
+        let frame = (f64::from(self.playhead) * fps + 1e-6).floor() as i64;
+        let attempt = (self.revision, width, height, frame);
         if self.titles_painting || self.titles_tried == Some(attempt) {
             return;
         }
@@ -180,9 +214,11 @@ impl Studio {
         self.titles_tried = Some(attempt);
         let titles = std::sync::Arc::clone(&self.host.titles);
         let project = Doc::clone(self.doc());
+        let at = f64::from(self.playhead);
+        let ahead = 3.0 / fps;
         crate::host::spawn_in_project_publishing(
             move || {
-                titles.paint_live_all(&project, width, height);
+                titles.paint_live_window(&project, width, height, at, ahead);
             },
             |studio, _, _, ()| {
                 studio.titles_painting = false;

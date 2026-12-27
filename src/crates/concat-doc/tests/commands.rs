@@ -12,9 +12,9 @@ use concat_doc::commands::{
 use concat_doc::model::{
     Background, BeatMarks, CaptionLook, Color, ColorRange, Content, Cover, Crop, Cutout,
     CutoutMode, Ease, Effect, EffectId, FolderId, Frame, Item, ItemId, LaneId, LinkKind, Mask,
-    MaskId, Media, MediaId, MediaKind, Model, Motion, MotionSlot, MotionText, MotionValue, Move,
-    SequenceId, ShapeStyle, Size, SpeedGraph, SpeedPoint, Stabilize, Stroke, Subject, Take,
-    TimeCurve, TimeMap, Title, VoiceKind, VoiceMix,
+    MaskId, Media, MediaId, MediaKind, Model, Motion, MotionScene, MotionSlot, MotionText,
+    MotionValue, Move, SequenceId, ShapeStyle, Size, SpeedGraph, SpeedPoint, Stabilize, Stroke,
+    Subject, Take, TimeCurve, TimeMap, Title, VoiceKind, VoiceMix,
 };
 use concat_doc::{
     Budget, Document, Entry as Step, History, Origin, TICKS_PER_SECOND, Tick, TickDur, TickLen,
@@ -629,6 +629,43 @@ fn a_motion_text_lands_and_a_slot_rewrites_its_name() {
         panic!("a motion text");
     };
     assert_eq!(held.text("title"), Some("Ada"));
+}
+
+#[test]
+fn a_motion_scene_lands_and_a_slot_rewrites_its_name() {
+    let mut h = project();
+    let scene = MotionScene {
+        source: "/tmp/Title.motn".into(),
+        slots: vec![MotionSlot {
+            key: "3:Text".into(),
+            value: MotionValue::Text("Hello".into()),
+        }],
+    };
+    let id: ItemId = created(&exec(
+        &mut h,
+        Command::AddMotionSceneClip {
+            start: Tick::ZERO,
+            len: Some(len(2.0)),
+            lane: None,
+            above: true,
+            scene,
+        },
+    ));
+    assert_eq!(item(&h, id).name, "Hello");
+    exec(
+        &mut h,
+        Command::SetMotionSceneSlot {
+            item: id,
+            key: "3:Text".into(),
+            value: MotionValue::Text("Logo".into()),
+        },
+    );
+    assert_eq!(item(&h, id).name, "Logo");
+    let Content::MotionScene(held) = &item(&h, id).content else {
+        panic!("a motion scene");
+    };
+    assert_eq!(held.source, "/tmp/Title.motn");
+    assert_eq!(held.slots[0].value, MotionValue::Text("Logo".into()));
 }
 
 #[test]

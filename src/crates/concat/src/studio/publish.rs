@@ -565,13 +565,21 @@ impl Studio {
             None => DropData::default(),
         });
 
-        let motion = self.sole_selection().and_then(|id| {
-            self.clip(&id).and_then(|clip| match &clip.content {
-                Content::MotionText(text) => Some(text),
-                _ => None,
-            })
+        let selected_clip = self.sole_selection().and_then(|id| self.clip(&id));
+        let motion = selected_clip.and_then(|clip| match &clip.content {
+            Content::MotionText(text) => Some(text),
+            _ => None,
         });
-        sync(&models.motion_slots, self.motion_slot_rows(motion));
+        let scene = selected_clip.and_then(|clip| match &clip.content {
+            Content::MotionScene(scene) => Some(scene),
+            _ => None,
+        });
+        let rows = if scene.is_some() {
+            self.scene_slot_rows(scene)
+        } else {
+            self.motion_slot_rows(motion)
+        };
+        sync(&models.motion_slots, rows);
         let mut selected = self.selected();
         selected.motion_slots = ModelRc::from(models.motion_slots.clone());
         editor.set_selected_clip(selected);

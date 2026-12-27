@@ -21,6 +21,7 @@ use super::animated::Animated;
 use super::effect::{Effect, Mask};
 use super::ids::{Entry, ItemId, LaneId, MaskId, MediaId, Raw, Residual, SequenceId, known};
 use super::look::{ShapeStyle, Title};
+use super::motion_scene::MotionScene;
 use super::motion_text::MotionText;
 use super::sequence::{Background, Marker};
 use super::timing::TimeMap;
@@ -233,6 +234,8 @@ pub enum Content {
     Title(Title),
     /// A motion-text template: a package and the slots the person set.
     MotionText(MotionText),
+    /// An Apple Motion scene: the `.motn` and the values the person set.
+    MotionScene(MotionScene),
     /// A figure drawn over the picture.
     Shape(ShapeStyle),
     /// A treatment of everything beneath it for as long as it runs: its
@@ -676,6 +679,14 @@ impl Weigh for Item {
             Content::MotionText(text) => {
                 text.template.len()
                     + text
+                        .slots
+                        .iter()
+                        .map(|slot| slot.key.len() + 16)
+                        .sum::<usize>()
+            }
+            Content::MotionScene(scene) => {
+                scene.source.len()
+                    + scene
                         .slots
                         .iter()
                         .map(|slot| slot.key.len() + 16)

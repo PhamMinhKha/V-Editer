@@ -34,6 +34,10 @@ concat-effects.workspace = true
 concat-text.workspace = true
 # Motion-text layers are posed and composited here; see motion_texts.rs.
 tiny-skia = { version = "0.12", features = ["png-format"] }
+# Apple Motion scenes (.motn) are ozml; see motion_scene.rs.
+roxmltree = "0.20"
+# Stills a Motion scene names: PNG, JPEG, TIFF drop zones.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff", "webp"] }
 # The cutout models and their masks; `infer` because the host is what
 # runs them, and ureq because the host is what fetches them.
 concat-vision = { workspace = true, features = ["infer"] }

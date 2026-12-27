@@ -123,6 +123,7 @@ fn kind_of(doc: &Model, item: &Item) -> &'static str {
         },
         Content::Title(_) => "text",
         Content::MotionText(_) => "motionText",
+        Content::MotionScene(_) => "motionScene",
         Content::Shape(_) => "shape",
         Content::Layer => "layer",
         Content::SoundLayer => "soundLayer",
@@ -226,6 +227,9 @@ fn clip_of(doc: &Model, project: &Value, id: ItemId, item: &Item) -> Value {
                         .collect::<Vec<_>>()
                 ),
             );
+        }
+        Content::MotionScene(scene) => {
+            out.insert("source".into(), json!(scene.source));
         }
         Content::Shape(style) => {
             out.insert("shape".into(), json!(shape_name(&style.kind)));
