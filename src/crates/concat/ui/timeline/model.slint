@@ -397,8 +397,22 @@ export struct MaskRowData {
     keyed: bool,
 }
 
+/// One published control of a motion-text clip.
+export struct MotionSlotData {
+    key: string,
+    name: string,
+    /// text, color or size
+    kind: string,
+    text: string,
+    colour: color,
+    size: float,
+}
+
 export struct SelectedClipData {
     present: bool,
+    /// A motion-text template: the Text tab shows its published slots alone.
+    motion-text: bool,
+    motion-slots: [MotionSlotData],
     /// how many clips the panel writes to: one, or every selected title
     /// when several are selected together, shown by the first's values
     batch: int,

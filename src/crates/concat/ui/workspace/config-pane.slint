@@ -19,6 +19,7 @@ import {
     CurveData, CurveGroupData, WheelData, WheelGroupData,
 } from "../inspector/grading.slint";
 import { TextPanel } from "../inspector/text-panel.slint";
+import { MotionPanel } from "../inspector/motion-panel.slint";
 import { ShapePanel } from "../inspector/shape-panel.slint";
 import { CaptionList, CaptionListSection } from "../dialogs/captions.slint";
 import {
@@ -263,6 +264,9 @@ export component ConfigPane inherits Rectangle {
 
     callback clip-set(field: ClipField, value: float);
     callback clip-set-text(field: ClipTextField, value: string);
+    callback motion-slot-text(key: string, value: string);
+    callback motion-slot-size(key: string, value: float);
+    callback motion-slot-colour(key: string, value: color);
     callback clip-set-words(text: string, caret: int);
     callback clip-select-words(anchor: int, cursor: int);
     callback clip-reset-words();
@@ -963,7 +967,15 @@ export component ConfigPane inherits Rectangle {
                     commit => { root.clip-commit(); }
                 }
 
-                if root.showing == "Text": TextPanel {
+                if root.showing == "Text" && root.selected.motion-text: MotionPanel {
+                    selected: root.selected;
+                    set-text(key, value) => { root.motion-slot-text(key, value); }
+                    set-size(key, value) => { root.motion-slot-size(key, value); }
+                    set-colour(key, value) => { root.motion-slot-colour(key, value); }
+                    commit => { root.clip-commit(); }
+                }
+
+                if root.showing == "Text" && !root.selected.motion-text: TextPanel {
                     selected: root.selected;
                     families: root.font-families;
                     focus-wanted: root.words-wanted;

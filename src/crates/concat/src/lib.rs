@@ -1766,6 +1766,19 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
             state.clip_set_text(field, value.as_str());
         }
     ));
+    editor.on_motion_slot_text(on_lanes!(
+        |state, key: SharedString, value: SharedString| {
+            state.motion_slot_text(key.as_str(), value.as_str());
+        }
+    ));
+    editor.on_motion_slot_size(on_lanes!(|state, key: SharedString, value: f32| {
+        state.motion_slot_size(key.as_str(), f64::from(value));
+    }));
+    editor.on_motion_slot_colour(on_lanes!(
+        |state, key: SharedString, value: slint::Color| {
+            state.motion_slot_colour(key.as_str(), value);
+        }
+    ));
     editor.on_clip_set_words(on_lanes!(|state, text: SharedString, caret: i32| {
         state.clip_set_words(text.as_str(), caret);
     }));

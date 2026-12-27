@@ -189,6 +189,7 @@ pub fn render_shape(style: &ShapeStyle, width: u32, height: u32) -> Result<Rende
         block_dy: 0,
         words: Vec::new(),
         runs: Vec::new(),
+        glyphs: Vec::new(),
     })
 }
 
@@ -211,6 +212,7 @@ pub fn render_shape_frame(
         block_dy: 0,
         words: Vec::new(),
         runs: Vec::new(),
+        glyphs: Vec::new(),
     })
 }
 

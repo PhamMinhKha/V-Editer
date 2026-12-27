@@ -43,6 +43,7 @@ impl Studio {
     pub fn show_text_shelf(&mut self) {
         if !self.text_shelf.shown {
             self.text_shelf.shown = true;
+            self.paint_motion_cards();
             self.paint_text_cards();
             self.fetch_card_pictures(true);
         }
@@ -156,34 +157,115 @@ impl Studio {
         }
         let view = &self.library[SHELF];
         let query = view.query.trim().to_lowercase();
-        let group = usize::try_from(view.group)
-            .ok()
-            .and_then(|index| groups.get(index).copied());
+        let motion_shelf = groups.len();
+        let group = usize::try_from(view.group).ok();
+        let looking_at_motion = query.is_empty() && group == Some(motion_shelf);
         let shown: Vec<&Look<'_>> = looks
             .iter()
             .filter(|look| {
-                if query.is_empty() {
-                    group.is_none_or(|group| look.category() == group)
-                } else {
+                if !query.is_empty() {
                     // Across every shelf, as the effect libraries search.
                     look.found_by(&query)
+                } else if looking_at_motion {
+                    false
+                } else {
+                    group
+                        .and_then(|index| groups.get(index).copied())
+                        .is_none_or(|group| look.category() == group)
                 }
             })
             .collect();
-        sync(
-            &models.text_cards,
-            shown.into_iter().map(|look| self.text_card(look)).collect(),
-        );
-        sync(
-            &models.text_groups,
-            groups
-                .into_iter()
-                .map(|group| match group {
-                    presets::OWN_SHELF => t("textPanel.myStyles").into(),
-                    group => group.into(),
-                })
-                .collect(),
-        );
+        let mut cards: Vec<TextCardData> =
+            shown.into_iter().map(|look| self.text_card(look)).collect();
+        if query.is_empty() && group.is_some_and(|index| index != motion_shelf) {
+            // A look shelf: the motion cards stay on their own.
+        } else {
+            cards.extend(self.motion_cards(&query));
+        }
+        sync(&models.text_cards, cards);
+        let mut names: Vec<SharedString> = groups
+            .into_iter()
+            .map(|group| match group {
+                presets::OWN_SHELF => t("textPanel.myStyles").into(),
+                group => group.into(),
+            })
+            .collect();
+        names.push(t("textPanel.motion").into());
+        sync(&models.text_groups, names);
+    }
+
+    /// Motion-text cards: rest frames of the packages, filtered by `query`.
+    fn motion_cards(&self, query: &str) -> Vec<TextCardData> {
+        concat_host::motion_texts::all(&self.host.dirs)
+            .into_iter()
+            .filter(|package| {
+                query.is_empty()
+                    || package.name.to_lowercase().contains(query)
+                    || package.id.to_lowercase().contains(query)
+            })
+            .map(|package| {
+                let id = format!("motion/{}", package.id);
+                TextCardData {
+                    id: id.as_str().into(),
+                    name: package.name.as_str().into(),
+                    art: self
+                        .text_shelf
+                        .pictures
+                        .get(&id)
+                        .cloned()
+                        .unwrap_or_default(),
+                    own: false,
+                    state: CardState::Here,
+                }
+            })
+            .collect()
+    }
+
+    /// Paints each motion-text card's rest frame, once.
+    fn paint_motion_cards(&mut self) {
+        let mut fonts = concat_text::Fonts::new();
+        let packages = concat_host::motion_texts::all(&self.host.dirs);
+        for package in packages {
+            let id = format!("motion/{}", package.id);
+            if self.text_shelf.pictures.contains_key(&id) {
+                continue;
+            }
+            if let Some(font) = &package.font {
+                fonts.add_file(font);
+            }
+            self.store_motion_card(&id, &fonts, &package);
+        }
+    }
+
+    fn store_motion_card(
+        &mut self,
+        id: &str,
+        fonts: &concat_text::Fonts,
+        package: &concat_host::motion_texts::MotionPackage,
+    ) {
+        let text = concat_host::motion_texts::instance(package);
+        let at = package.enter.max(0.0);
+        match concat_host::motion_texts::paint(
+            fonts,
+            &self.host.dirs,
+            &text,
+            320,
+            180,
+            at,
+            package.duration,
+        ) {
+            Ok(painted) => {
+                let buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+                    &painted.rgba,
+                    painted.width,
+                    painted.height,
+                );
+                self.text_shelf
+                    .pictures
+                    .insert(id.to_owned(), slint::Image::from_rgba8(buffer));
+            }
+            Err(why) => log::warn!("text: the card of {id} was not painted: {why}"),
+        }
     }
 
     /// A look's card.

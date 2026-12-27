@@ -21,6 +21,7 @@ use super::animated::Animated;
 use super::effect::{Effect, Mask};
 use super::ids::{Entry, ItemId, LaneId, MaskId, MediaId, Raw, Residual, SequenceId, known};
 use super::look::{ShapeStyle, Title};
+use super::motion_text::MotionText;
 use super::sequence::{Background, Marker};
 use super::timing::TimeMap;
 
@@ -230,6 +231,8 @@ pub enum Content {
     Nest(Nest),
     /// A title: words with no file behind them.
     Title(Title),
+    /// A motion-text template: a package and the slots the person set.
+    MotionText(MotionText),
     /// A figure drawn over the picture.
     Shape(ShapeStyle),
     /// A treatment of everything beneath it for as long as it runs: its
@@ -670,6 +673,14 @@ impl Weigh for Item {
             Content::Media(cut) => cut.time.points().len() * 40,
             Content::Nest(nest) => nest.time.points().len() * 40,
             Content::Title(title) => title.content.len() + title.runs.len() * 64,
+            Content::MotionText(text) => {
+                text.template.len()
+                    + text
+                        .slots
+                        .iter()
+                        .map(|slot| slot.key.len() + 16)
+                        .sum::<usize>()
+            }
             Content::Transition(effect) => effect_weight(effect),
             Content::Unknown { kind, raw } => kind.len() + raw.0.len(),
             Content::Shape(_) | Content::Layer | Content::SoundLayer => 0,

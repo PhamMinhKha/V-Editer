@@ -34,12 +34,12 @@ use crate::model::{
     Enhanced, Entry, Finish, Folder, FolderId, Font, Frame, Gradient, GraphFault, Heard, HeldId,
     Item, ItemId, Key, Lane, LaneId, LineHead, Link, LinkKind, Loop, Marker, MarkerId, Mask,
     MaskId, MaskMode, MaskShape, MaskSource, Media, MediaCut, MediaId, MediaKind, MediaOrigin,
-    Motion, Move, Nest, OrderKey, Param, Picture, PlateCut, Raw, Residual, Sequence, SequenceId,
-    ShapeKind, ShapeShadow, ShapeStyle, Size, Sound, SoundStream, Speed, SpeedGraph, SpeedPoint,
-    Stabilize, Stroke, StrokeAlign, StrokeDash, Subject, Take, TextAlign, TextBlend, TextCase,
-    TextDepth, TextOutline, TextRun, TextShadow, TimeCurve, TimeMap, TimePoint, TimedWord, Title,
-    VarietyOrder, VoiceKind, VoiceMix, WordLook, WordLooks, WordMotion, WordMotionKind,
-    WordVariety,
+    Motion, MotionSlot, MotionText, MotionValue, Move, Nest, OrderKey, Param, Picture, PlateCut,
+    Raw, Residual, Sequence, SequenceId, ShapeKind, ShapeShadow, ShapeStyle, Size, Sound,
+    SoundStream, Speed, SpeedGraph, SpeedPoint, Stabilize, Stroke, StrokeAlign, StrokeDash,
+    Subject, Take, TextAlign, TextBlend, TextCase, TextDepth, TextOutline, TextRun, TextShadow,
+    TimeCurve, TimeMap, TimePoint, TimedWord, Title, VarietyOrder, VoiceKind, VoiceMix, WordLook,
+    WordLooks, WordMotion, WordMotionKind, WordVariety,
 };
 use crate::time::{Rate, Tick, TickDur, TickLen};
 
@@ -858,6 +858,7 @@ impl Form for Content {
             Content::Media(cut) => put_choice(out, "media", |out| cut.put(out)),
             Content::Nest(nest) => put_choice(out, "nest", |out| nest.put(out)),
             Content::Title(title) => put_choice(out, "title", |out| title.put(out)),
+            Content::MotionText(text) => put_choice(out, "motion_text", |out| text.put(out)),
             Content::Shape(shape) => put_choice(out, "shape", |out| shape.put(out)),
             Content::Layer => out.string("layer"),
             Content::SoundLayer => out.string("sound_layer"),
@@ -867,7 +868,14 @@ impl Form for Content {
         }
     }
     fn get(node: &Node<'_>, cx: &mut Cx) -> R<Self> {
-        const DATA: [&str; 5] = ["media", "nest", "title", "shape", "transition"];
+        const DATA: [&str; 6] = [
+            "media",
+            "nest",
+            "title",
+            "motion_text",
+            "shape",
+            "transition",
+        ];
         if let Some(kind) = node.str() {
             return match kind {
                 "layer" => Ok(Content::Layer),
@@ -889,6 +897,7 @@ impl Form for Content {
             "media" => read(cx, |v, cx| MediaCut::get(v, cx).map(Content::Media)),
             "nest" => read(cx, |v, cx| Nest::get(v, cx).map(Content::Nest)),
             "title" => read(cx, |v, cx| Title::get(v, cx).map(Content::Title)),
+            "motion_text" => read(cx, |v, cx| MotionText::get(v, cx).map(Content::MotionText)),
             "shape" => read(cx, |v, cx| ShapeStyle::get(v, cx).map(Content::Shape)),
             "transition" => read(cx, |v, cx| Effect::get(v, cx).map(Content::Transition)),
             "layer" | "sound_layer" => wrong("is a kind with no settings"),
@@ -1189,6 +1198,34 @@ over!(Sound = Sound::default(); volume, fade_in, fade_out, muted, keep_pitch, vo
 over!(Picture = Picture::default();
     offset_x, offset_y, scale, rotation, stretch_x, stretch_y, opacity, flip_h, flip_v, blend,
     crop, cutout, stabilize, background, motion);
+over!(MotionText = MotionText::default(); template, version, slots);
+
+part!(MotionSlot { key, value });
+
+impl Form for MotionValue {
+    fn put<'d>(&'d self, out: &mut Out<'d>) {
+        match self {
+            MotionValue::Text(text) => put_choice(out, "text", |out| text.put(out)),
+            MotionValue::Color(color) => put_choice(out, "color", |out| color.put(out)),
+            MotionValue::Size(size) => put_choice(out, "size", |out| size.put(out)),
+        }
+    }
+    fn get(node: &Node<'_>, cx: &mut Cx) -> R<Self> {
+        let Some((kind, value)) = choice(node) else {
+            return wrong("is not a slot value");
+        };
+        let read = |cx: &mut Cx, read: fn(&Node<'_>, &mut Cx) -> R<MotionValue>| {
+            get_choice(kind, value, cx, read)
+        };
+        match kind {
+            "text" => read(cx, |v, cx| String::get(v, cx).map(MotionValue::Text)),
+            "color" => read(cx, |v, cx| Color::get(v, cx).map(MotionValue::Color)),
+            "size" => read(cx, |v, cx| f64::get(v, cx).map(MotionValue::Size)),
+            _ => wrong("is not a slot value this build knows"),
+        }
+    }
+}
+
 over!(Title = Title::default();
     content, font_family, font_size, font_weight, italic, underline, strikethrough, color,
     opacity, align, case, line_height, tracking, max_width, max_height, stroke_color,

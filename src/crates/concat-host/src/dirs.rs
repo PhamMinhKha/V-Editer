@@ -123,6 +123,12 @@ impl AppDirs {
         self.config.join("caption-styles")
     }
 
+    /// The motion-text templates the user installed, each in a folder of
+    /// its own holding its `template.toml`; see `motion_texts`.
+    pub fn motion_texts(&self) -> PathBuf {
+        self.config.join("motion-texts")
+    }
+
     /// Where what the user made and cannot download again is kept - the
     /// Audio page's own sounds, the voices they cloned: in `data`.
     pub fn library(&self) -> PathBuf {

@@ -27,8 +27,8 @@ use concat_core::shader::RevealMap;
 use concat_media::SparseStill;
 
 use concat_doc::model::{
-    Color, Content, Item, ItemId, LineHead, Model, ShapeKind, ShapeStyle, StrokeAlign, StrokeDash,
-    TextAlign, TextRun, Title, WordMotion, WordMotionKind, WordTime,
+    Color, Content, Item, ItemId, LineHead, Model, MotionText, ShapeKind, ShapeStyle, StrokeAlign,
+    StrokeDash, TextAlign, TextRun, Title, WordMotion, WordMotionKind, WordTime,
 };
 use concat_export::{ClipKind, ExportClip};
 use concat_text::{Align, Figure, Fonts, TitleRun, TitleStyle, WordRect};
@@ -64,6 +64,16 @@ enum Painting<'a> {
     /// look by where it stands against that one.
     Spoken(&'a Title, Moment),
     Shape(&'a ShapeStyle),
+    /// A motion-text instance at one moment of its clip.
+    Motion(&'a MotionText, MotionMoment),
+}
+
+/// When a motion-text share is painted: seconds into the clip, and the
+/// clip's length, which scales a short clip's entrance and exit.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct MotionMoment {
+    at: f64,
+    length: f64,
 }
 
 impl<'a> Painting<'a> {
@@ -71,8 +81,14 @@ impl<'a> Painting<'a> {
     fn text(self) -> Option<&'a Title> {
         match self {
             Painting::Title(title) | Painting::Spoken(title, _) => Some(title),
-            Painting::Shape(_) => None,
+            Painting::Shape(_) | Painting::Motion(_, _) => None,
         }
+    }
+
+    /// A title or a motion text: the picture is sized by its look, and is
+    /// never pulled along an axis.
+    fn fitted(self) -> bool {
+        !matches!(self, Painting::Shape(_))
     }
 }
 
@@ -118,6 +134,7 @@ struct Art {
 
 /// The title painter and its cache.
 pub struct Titles {
+    dirs: AppDirs,
     dir: PathBuf,
     /// Where the caption styles' sample cards are kept.
     previews: PathBuf,
@@ -266,6 +283,7 @@ impl Titles {
         let dir = dirs.data.join("titles");
         sweep(&dir, TITLES_KEPT);
         Titles {
+            dirs: dirs.clone(),
             dir,
             previews: dirs.data.join("caption-previews"),
             fonts: Mutex::new(None),
@@ -632,13 +650,14 @@ impl Titles {
             .view
             .showing
             .map_or(0, |sequence| project.lanes.index().of(sequence).count());
-        for (placed, key) in placed(project).into_iter().zip(keys) {
+        for (placed, key) in placed(project, &self.dirs).into_iter().zip(keys) {
             let Placed {
                 id,
                 item: clip,
                 index,
                 visible,
                 word,
+                motion,
             } = placed;
             let slot = (
                 id,
@@ -704,7 +723,7 @@ impl Titles {
                 animation: concat_export::flatten::keys(clip)
                     .into_iter()
                     .filter(|key| {
-                        painting.text().is_none()
+                        !painting.fitted()
                             || !matches!(key.property.as_str(), "stretchX" | "stretchY")
                     })
                     .collect(),
@@ -737,13 +756,15 @@ impl Titles {
                 // https://github.com/jub0t/Concat/issues/119
                 // A shape is pulled: that is how a square becomes
                 // the rectangle that was wanted.
-                stretch_x: match painting.text() {
-                    Some(_) => 1.0,
-                    None => base.stretch_x,
+                stretch_x: if painting.fitted() {
+                    1.0
+                } else {
+                    base.stretch_x
                 },
-                stretch_y: match painting.text() {
-                    Some(_) => 1.0,
-                    None => base.stretch_y,
+                stretch_y: if painting.fitted() {
+                    1.0
+                } else {
+                    base.stretch_y
                 },
                 // The style's own opacity multiplies the clip's: a
                 // half-transparent title fades to half, not to solid.
@@ -769,8 +790,8 @@ impl Titles {
                 clip_id: id,
                 // A word's painting plays its share of the title's time,
                 // and a word alone the move it comes in with.
-                clip: match word {
-                    Some(word) => {
+                clip: match (word, motion) {
+                    (Some(word), _) => {
                         let mut share = cut_to(whole, word.from, word.to);
                         if word.layer == Layer::Alone
                             && let Some(motion) = painting
@@ -791,7 +812,10 @@ impl Titles {
                         }
                         share
                     }
-                    None => whole,
+                    (None, Some(share)) if share.from > 0.0 || share.to < 1.0 => {
+                        cut_to(whole, share.from, share.to)
+                    }
+                    (None, _) => whole,
                 },
                 block: art.block,
                 offset: art.offset,
@@ -857,6 +881,30 @@ impl Titles {
             Painting::Shape(style) => {
                 concat_text::render_shape_frame(&shape_style(style), width, height)
                     .map_err(|error| error.to_string())?
+            }
+            Painting::Motion(text, moment) => {
+                let painted = crate::motion_texts::paint(
+                    fonts,
+                    &self.dirs,
+                    text,
+                    width,
+                    height,
+                    moment.at,
+                    moment.length,
+                )?;
+                concat_text::RenderedFrame {
+                    rgba: painted.rgba,
+                    width: painted.width,
+                    height: painted.height,
+                    overscan: 1.0,
+                    block_width: painted.block_width,
+                    block_height: painted.block_height,
+                    block_dx: painted.block_dx,
+                    block_dy: painted.block_dy,
+                    words: Vec::new(),
+                    runs: Vec::new(),
+                    glyphs: Vec::new(),
+                }
             }
         };
         let art = Art {
@@ -947,6 +995,30 @@ impl Titles {
             }
             Painting::Shape(style) => concat_text::render_shape(&shape_style(style), width, height)
                 .map_err(|error| error.to_string())?,
+            Painting::Motion(text, moment) => {
+                let painted = crate::motion_texts::paint(
+                    fonts,
+                    &self.dirs,
+                    text,
+                    width,
+                    height,
+                    moment.at,
+                    moment.length,
+                )?;
+                concat_text::Rendered {
+                    png: painted.png,
+                    width: painted.width,
+                    height: painted.height,
+                    overscan: 1.0,
+                    block_width: painted.block_width,
+                    block_height: painted.block_height,
+                    block_dx: painted.block_dx,
+                    block_dy: painted.block_dy,
+                    words: Vec::new(),
+                    runs: Vec::new(),
+                    glyphs: Vec::new(),
+                }
+            }
         };
         std::fs::create_dir_all(&self.dir).map_err(|error| error.to_string())?;
         std::fs::write(&png, &rendered.png).map_err(|error| error.to_string())?;
@@ -1073,6 +1145,13 @@ impl Titles {
                 fonts.add_file(&file);
             }
         }
+        for package in crate::motion_texts::all(&self.dirs) {
+            if let Some(file) = package.font
+                && loaded.insert(file.to_string_lossy().into_owned())
+            {
+                fonts.add_file(&file);
+            }
+        }
         fonts
     }
 
@@ -1118,7 +1197,7 @@ impl Titles {
                 faces.push(0);
             }
         }
-        keys_of(project, &faces, width, height)
+        keys_of(project, &self.dirs, &faces, width, height)
     }
 
     fn remember(&self, key: u64, art: Art) {
@@ -1138,15 +1217,16 @@ impl Titles {
 /// See [`Titles::keys_of`]; `faces` says which fonts the project's are.
 fn keys_of<'a>(
     project: &'a Model,
+    dirs: &AppDirs,
     faces: &[u8],
     width: u32,
     height: u32,
 ) -> Vec<Option<(u64, Painting<'a>)>> {
-    placed(project)
+    placed(project, dirs)
         .into_iter()
         .map(|placed| {
-            let painting = match (&placed.item.content, placed.word) {
-                (Content::Title(title), Some(word)) => Painting::Spoken(
+            let painting = match (&placed.item.content, placed.word, placed.motion) {
+                (Content::Title(title), Some(word), _) => Painting::Spoken(
                     title,
                     Moment {
                         word: word.index,
@@ -1154,8 +1234,15 @@ fn keys_of<'a>(
                         tint: word.tint,
                     },
                 ),
-                (Content::Title(title), None) => Painting::Title(title),
-                (Content::Shape(shape), _) => Painting::Shape(shape),
+                (Content::Title(title), None, _) => Painting::Title(title),
+                (Content::Shape(shape), _, _) => Painting::Shape(shape),
+                (Content::MotionText(text), _, Some(share)) => Painting::Motion(
+                    text,
+                    MotionMoment {
+                        at: share.at,
+                        length: concat_doc::TickDur::from(placed.item.len).display_seconds(),
+                    },
+                ),
                 _ => return None,
             };
             Some((key_of(faces, painting, width, height), painting))
@@ -1174,6 +1261,8 @@ struct Placed<'a> {
     visible: bool,
     /// The word said in this share of the title, or none for the whole.
     word: Option<WordPart>,
+    /// A motion-text clip's share of its time, or none.
+    motion: Option<crate::motion_texts::Share>,
 }
 
 /// One timed word's share of a title drawn a word at a time: which word,
@@ -1249,10 +1338,15 @@ fn word_parts(item: &Item, title: &Title, tint: Option<Color>) -> Vec<WordPart> 
 /// Every item of the sequence showing, lane by lane from the bottom and in
 /// time order on each: the order the flattener lists them in. A title
 /// drawn a word at a time is there once a word, in order.
-fn placed(model: &Model) -> Vec<Placed<'_>> {
+fn placed<'a>(model: &'a Model, dirs: &AppDirs) -> Vec<Placed<'a>> {
     let Some(sequence) = model.view.showing else {
         return Vec::new();
     };
+    let fps = model
+        .sequences
+        .get(sequence)
+        .map(|sequence| sequence.frame.rate.display_per_second())
+        .unwrap_or(30.0);
     let mut out = Vec::new();
     for (index, (lane_id, _)) in model.lanes.index().of(sequence).enumerate() {
         let visible = model.lanes.get(lane_id).is_none_or(|lane| lane.visible);
@@ -1280,13 +1374,29 @@ fn placed(model: &Model) -> Vec<Placed<'_>> {
                     _ => Vec::new(),
                 };
                 if parts.is_empty() {
-                    out.push(Placed {
-                        id,
-                        item,
-                        index,
-                        visible,
-                        word: None,
-                    });
+                    if let Content::MotionText(text) = &item.content {
+                        let length = concat_doc::TickDur::from(item.len).display_seconds();
+                        let package = crate::motion_texts::find(dirs, &text.template);
+                        for share in crate::motion_texts::shares(package.as_ref(), length, fps) {
+                            out.push(Placed {
+                                id,
+                                item,
+                                index,
+                                visible,
+                                word: None,
+                                motion: Some(share),
+                            });
+                        }
+                    } else {
+                        out.push(Placed {
+                            id,
+                            item,
+                            index,
+                            visible,
+                            word: None,
+                            motion: None,
+                        });
+                    }
                 }
                 out.extend(parts.into_iter().map(|part| Placed {
                     id,
@@ -1294,6 +1404,7 @@ fn placed(model: &Model) -> Vec<Placed<'_>> {
                     index,
                     visible,
                     word: Some(part),
+                    motion: None,
                 }));
             }
         }
@@ -1359,6 +1470,10 @@ fn key_of(faces: &[u8], painting: Painting<'_>, width: u32, height: u32) -> u64 
         Painting::Shape(style) => {
             bytes.extend_from_slice(b"shape:");
             bytes.extend_from_slice(format!("{style:?}").as_bytes());
+        }
+        Painting::Motion(text, moment) => {
+            bytes.extend_from_slice(b"motion:");
+            bytes.extend_from_slice(format!("{text:?}:{moment:?}").as_bytes());
         }
     }
     bytes.push(0);
@@ -1587,6 +1702,12 @@ fn reveal_of(words: &[WordRect], width: u32, height: u32) -> Arc<RevealMap> {
         .map(|w| (w.x, w.y, w.width, w.height))
         .collect();
     Arc::new(RevealMap::from_rects(width, height, &rects))
+}
+
+/// A colour as the painter reads it: `#rrggbb`, or `#rrggbbaa` when not
+/// opaque.
+pub(crate) fn hex_of(color: Color) -> String {
+    hex(color)
 }
 
 /// A colour as the painter reads it: `#rrggbb`, or `#rrggbbaa` when not
@@ -1973,6 +2094,10 @@ fn slice_keys(
 
 /// The document's shape, in the painter's terms: the box resolved, a
 /// line's ends and the figure's own counts filled in.
+pub(crate) fn shape_style_of(style: &ShapeStyle) -> concat_text::ShapeStyle {
+    shape_style(style)
+}
+
 fn shape_style(style: &ShapeStyle) -> concat_text::ShapeStyle {
     let head = |head: LineHead| match head {
         LineHead::None | LineHead::Unknown(_) => concat_text::Head::None,
@@ -2497,9 +2622,10 @@ mod tests {
         let command =
             crate::captions::place_captions(cues, (0.35, 0.05), Some(&pop.title(0.05))).unwrap();
         doc.apply(command);
+        let dirs = scratch("variety");
         let tints = |doc: &Doc| -> Vec<Color> {
             let mut seen = Vec::new();
-            for placed in placed(doc.model()) {
+            for placed in placed(doc.model(), &dirs) {
                 if let Some(tint) = placed.word.and_then(|word| word.tint)
                     && placed
                         .word

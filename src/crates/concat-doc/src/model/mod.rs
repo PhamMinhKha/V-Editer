@@ -223,6 +223,7 @@ pub mod ids;
 pub mod item;
 pub mod look;
 pub mod media;
+pub mod motion_text;
 pub mod sequence;
 mod words;
 
@@ -253,6 +254,7 @@ pub use look::{
 pub use media::{
     BeatMarks, ColorRange, ColorSpace, Folder, Media, MediaKind, MediaOrigin, Size, SoundStream,
 };
+pub use motion_text::{MotionSlot, MotionText, MotionValue};
 pub use order::{NotAnOrderKey, OrderKey};
 pub use sequence::{Background, Color, Cover, Font, Frame, Held, Lane, Marker, Sequence, View};
 pub use timing::{

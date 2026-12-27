@@ -776,6 +776,24 @@ pub struct TextRun {
     pub stroke_color: Option<String>,
 }
 
+/// One published slot of a motion-text instance.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MotionSlotWire {
+    /// The slot's key in the package.
+    pub key: String,
+    /// Words, when the slot is text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// A colour as `#rrggbb` or `#rrggbbaa`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// A size factor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<f64>,
+}
+
 /// A title's words and look. A field left out is the default's.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -1930,6 +1948,36 @@ pub enum Command {
         #[serde(default)]
         style: Option<TextStyle>,
     },
+    /// Places a motion-text template. `slots` left empty keeps the
+    /// package defaults when it is painted.
+    AddMotionTextClip {
+        start: f64,
+        template: String,
+        #[serde(default)]
+        duration: Option<f64>,
+        #[serde(default)]
+        track_id: Option<String>,
+        #[serde(default)]
+        above: bool,
+        #[serde(default)]
+        offset_y: Option<f64>,
+        #[serde(default)]
+        version: Option<u32>,
+        #[serde(default)]
+        slots: Vec<MotionSlotWire>,
+    },
+    /// One published slot of a motion-text clip. Exactly one of `text`,
+    /// `color` and `size` is set.
+    SetMotionTextSlot {
+        clip_id: String,
+        key: String,
+        #[serde(default)]
+        text: Option<String>,
+        #[serde(default)]
+        color: Option<String>,
+        #[serde(default)]
+        size: Option<f64>,
+    },
     AddShapeClip {
         start: f64,
         name: String,
@@ -2245,6 +2293,33 @@ pub enum Command {
 }
 
 // ----- the translation -----------------------------------------------------
+
+impl MotionSlotWire {
+    fn value(&self) -> Result<m::MotionValue, String> {
+        match (&self.text, &self.color, self.size) {
+            (Some(text), None, None) => Ok(m::MotionValue::Text(text.clone())),
+            (None, Some(color), None) => Ok(m::MotionValue::Color(colour(color)?)),
+            (None, None, Some(size)) => {
+                let size = finite(size, "size")?;
+                if size <= 0.0 {
+                    return Err("A size is a number above zero.".to_owned());
+                }
+                Ok(m::MotionValue::Size(size))
+            }
+            _ => Err(format!("slot {:?} is one of text, color or size", self.key)),
+        }
+    }
+
+    fn doc(&self) -> Result<m::MotionSlot, String> {
+        if self.key.trim().is_empty() {
+            return Err("A slot has no name.".to_owned());
+        }
+        Ok(m::MotionSlot {
+            key: self.key.clone(),
+            value: self.value()?,
+        })
+    }
+}
 
 /// A typed id from its string.
 fn id<I: FromStr>(text: &str) -> Result<I, String>
@@ -2743,6 +2818,47 @@ pub fn to_doc(model: &Model, command: &Command) -> Result<doc::Command, String> 
             above: *above,
             offset_y: offset_y.map(|y| finite(y, "offsetY")).transpose()?,
             title: style.as_ref().map(TextStyle::doc).transpose()?,
+        },
+        W::AddMotionTextClip {
+            start,
+            template,
+            duration,
+            track_id,
+            above,
+            offset_y,
+            version,
+            slots,
+        } => D::AddMotionTextClip {
+            start: floored(start, "start")?,
+            len: optional_length(*duration, "duration")?,
+            lane: track_id.as_deref().map(id).transpose()?,
+            above: *above,
+            offset_y: offset_y.map(|y| finite(y, "offsetY")).transpose()?,
+            text: m::MotionText {
+                template: template.clone(),
+                version: version.unwrap_or(1),
+                slots: slots
+                    .iter()
+                    .map(MotionSlotWire::doc)
+                    .collect::<Result<_, _>>()?,
+            },
+        },
+        W::SetMotionTextSlot {
+            clip_id,
+            key,
+            text,
+            color,
+            size,
+        } => D::SetMotionTextSlot {
+            item: id(clip_id)?,
+            key: key.clone(),
+            value: MotionSlotWire {
+                key: key.clone(),
+                text: text.clone(),
+                color: color.clone(),
+                size: *size,
+            }
+            .value()?,
         },
         W::AddShapeClip {
             start,

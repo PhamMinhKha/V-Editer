@@ -1,0 +1,74 @@
+format = 1
+
+[template]
+id = "concat.lower-third"
+name = "Lower third"
+version = 1
+duration = 4.0
+enter = 0.45
+exit = 0.35
+
+[[slot]]
+key = "title"
+kind = "text"
+name = "Title"
+default = "Your name"
+layer = "title"
+
+[[slot]]
+key = "subtitle"
+kind = "text"
+name = "Subtitle"
+default = "Your role"
+layer = "subtitle"
+
+[[slot]]
+key = "accent"
+kind = "color"
+name = "Accent"
+default = "#ff5a36"
+layers = ["bar"]
+
+[[layer]]
+id = "bar"
+kind = "shape"
+shape = "square"
+x = -0.22
+y = 0.32
+width = 0.38
+height = 0.14
+fill = "#ff5a36"
+corner = 0.12
+enter = "slide-left"
+exit = "slide-left"
+
+[[layer]]
+id = "title"
+kind = "text"
+x = -0.22
+y = 0.295
+text = "Your name"
+size = 0.042
+weight = 700
+color = "#ffffff"
+align = "left"
+shadow = false
+enter = "fade"
+exit = "fade"
+unit = "block"
+
+[[layer]]
+id = "subtitle"
+kind = "text"
+x = -0.22
+y = 0.352
+text = "Your role"
+size = 0.028
+weight = 500
+color = "#ffe8e0"
+align = "left"
+shadow = false
+enter = "rise"
+exit = "fade"
+unit = "word"
+stagger = 0.04

@@ -63,8 +63,8 @@ pub use message::{
     API_VERSION, ApiError, CaptionEditOp, CaptionInfo, CaptionLayoutChange, CaptionLayoutInfo,
     CaptionSegment, CaptionStyleInfo, CaptionWord, CaptionWordInfo, CaptionsEdited, ClipBounds,
     Dirs, Done, EditorView, ErrorCode, Event, ExportSpec, Fill, JobState, JobStatus, ModelInfo,
-    ModelsInfo, PackageInfo, ParamInfo, PeaksInfo, Picture, Reply, Request, Response, SettingsView,
-    ShapeCard, Started, VersionInfo, VoiceItem, Written,
+    ModelsInfo, MotionTextCard, MotionTextSlot, PackageInfo, ParamInfo, PeaksInfo, Picture, Reply,
+    Request, Response, SettingsView, ShapeCard, Started, VersionInfo, VoiceItem, Written,
 };
 
 /// The export sheet's middle quality, and what an export gets when the
@@ -508,6 +508,7 @@ impl Api {
             Request::CatalogueList { kind } => Ok(Reply::Packages(catalogue(kind.as_deref())?)),
             Request::TemplateList => Ok(Reply::Templates(templates::list(&self.dirs.config))),
             Request::ShapesList => Ok(Reply::Shapes(shape_cards())),
+            Request::MotionTextsList => Ok(Reply::MotionTexts(motion_text_cards(&self.dirs))),
             Request::ClipsBounds { path } => Ok(Reply::Bounds(self.bounds(&path)?)),
             Request::ProjectCover {
                 path,
@@ -2280,6 +2281,33 @@ fn shape_cards() -> Vec<ShapeCard> {
     wire::shape_cards()
         .into_iter()
         .map(|(id, style)| ShapeCard { id, style })
+        .collect()
+}
+
+/// [`Request::MotionTextsList`]: every template, with the slots it publishes.
+fn motion_text_cards(dirs: &concat_host::AppDirs) -> Vec<MotionTextCard> {
+    concat_host::motion_texts::all(dirs)
+        .into_iter()
+        .map(|package| MotionTextCard {
+            id: package.id,
+            name: package.name,
+            version: package.version,
+            duration: package.duration,
+            slots: package
+                .slots
+                .into_iter()
+                .map(|slot| MotionTextSlot {
+                    key: slot.key,
+                    name: slot.name,
+                    kind: match slot.kind {
+                        concat_host::motion_texts::SlotKind::Text => "text",
+                        concat_host::motion_texts::SlotKind::Color => "color",
+                        concat_host::motion_texts::SlotKind::Size => "size",
+                    }
+                    .to_owned(),
+                })
+                .collect(),
+        })
         .collect()
 }
 

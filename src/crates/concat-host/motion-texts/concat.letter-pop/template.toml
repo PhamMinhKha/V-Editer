@@ -1,0 +1,37 @@
+format = 1
+
+[template]
+id = "concat.letter-pop"
+name = "Letter pop"
+version = 1
+duration = 3.0
+enter = 0.55
+exit = 0.35
+
+[[slot]]
+key = "line"
+kind = "text"
+name = "Line"
+default = "Hello"
+layer = "line"
+
+[[slot]]
+key = "size"
+kind = "size"
+name = "Size"
+default = 1.0
+layers = ["line"]
+
+[[layer]]
+id = "line"
+kind = "text"
+text = "Hello"
+size = 0.11
+weight = 700
+color = "#ffffff"
+align = "center"
+shadow = true
+enter = "pop"
+exit = "fade"
+unit = "glyph"
+stagger = 0.045

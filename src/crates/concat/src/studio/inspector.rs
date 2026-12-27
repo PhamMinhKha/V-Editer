@@ -102,6 +102,41 @@ impl Studio {
         self.set_text_at(field, value, None);
     }
 
+    /// One text slot of the selected motion-text clip.
+    pub fn motion_slot_text(&mut self, key: &str, value: &str) {
+        self.set_motion_slot(key, model::MotionValue::Text(value.to_owned()));
+    }
+
+    /// One size slot of the selected motion-text clip.
+    pub fn motion_slot_size(&mut self, key: &str, value: f64) {
+        self.set_motion_slot(key, model::MotionValue::Size(value));
+    }
+
+    /// One colour slot of the selected motion-text clip.
+    pub fn motion_slot_colour(&mut self, key: &str, value: slint::Color) {
+        self.set_motion_slot(key, model::MotionValue::Color(doc_view::from_slint(value)));
+    }
+
+    fn set_motion_slot(&mut self, key: &str, value: model::MotionValue) {
+        let Some(id) = self
+            .sole_selection()
+            .and_then(|id| doc_view::parse::<ItemId>(&id))
+        else {
+            return;
+        };
+        let motion = self
+            .clip(&id.to_string())
+            .is_some_and(|clip| matches!(clip.content, Content::MotionText(_)));
+        if !motion {
+            return;
+        }
+        self.apply(Command::SetMotionTextSlot {
+            item: id,
+            key: key.to_owned(),
+            value,
+        });
+    }
+
     /// The words typed into the Text tab's box, with where the caret ended
     /// up - a byte into `value`, as the box counts - so a run beside the
     /// edit knows whether the new letters are its own; see `set_words`.

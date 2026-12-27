@@ -85,6 +85,7 @@ corpus_case!(layer);
 corpus_case!(mask);
 corpus_case!(merge);
 corpus_case!(missing);
+corpus_case!(motion_text);
 corpus_case!(mono);
 corpus_case!(moved);
 corpus_case!(mute);

@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
+
+import { I18n } from "../i18n.slint";
+import { Theme } from "../theme/theme.slint";
+import { Row, Section, SectionBody, SectionHeader } from "../primitives/panel.slint";
+import { ColourField, Param, ParamFormat } from "controls.slint";
+import { SelectedClipData } from "../timeline/model.slint";
+
+// The Text tab of a motion-text clip: only the slots the template
+// published. Font, stroke and the rest of a title's look stay in the
+// package.
+export component MotionPanel inherits VerticalLayout {
+    in property <SelectedClipData> selected;
+
+    callback set-text(key: string, value: string);
+    callback set-size(key: string, value: float);
+    callback set-colour(key: string, value: color);
+    callback commit();
+
+    Section {
+        first: true;
+        SectionHeader {
+            title: I18n.t("motionPanel.slots");
+        }
+        SectionBody {
+            for slot[index] in root.selected.motion-slots: VerticalLayout {
+                spacing: 4px;
+                if slot.kind == "text": Row {
+                    label: slot.name;
+                    TextInput {
+                        horizontal-stretch: 1;
+                        text: slot.text;
+                        color: Theme.fg;
+                        font-size: Theme.fs;
+                        edited => { root.set-text(slot.key, self.text); }
+                        accepted => {
+                            root.set-text(slot.key, self.text);
+                            root.commit();
+                        }
+                    }
+                }
+                if slot.kind == "color": ColourField {
+                    label: slot.name;
+                    value: slot.colour;
+                    changed(colour) => {
+                        root.set-colour(slot.key, colour);
+                        root.commit();
+                    }
+                }
+                if slot.kind == "size": Param {
+                    label: slot.name;
+                    value: slot.size;
+                    minimum: 0.1;
+                    maximum: 4;
+                    step: 0.05;
+                    default-value: 1;
+                    fmt: ParamFormat.rate;
+                    changed(value) => { root.set-size(slot.key, value); }
+                }
+            }
+        }
+    }
+}

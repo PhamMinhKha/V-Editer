@@ -126,11 +126,11 @@ enum Command {
         packages: Option<PathBuf>,
     },
 
-    /// Check effect packages before sharing them: load each folder the way
-    /// the window does, hold its id against the built-ins, run its
-    /// fixtures and its probes, and name every fault. `path` is one package folder - the
-    /// one with `effect.toml` in it - or a folder of them, such as the
-    /// app's own effects folder. Exits non-zero when any package fails.
+    /// Check effect packages and motion-text templates before sharing
+    /// them: load each folder the way the window does, hold its id
+    /// against the built-ins, and name every fault. `path` is one
+    /// package folder - the one with `effect.toml` or `template.toml` in
+    /// it - or a folder of them. Exits non-zero when any package fails.
     Check {
         /// A package folder, or a folder of package folders.
         path: PathBuf,
@@ -428,14 +428,74 @@ fn knob(text: &str) -> Result<(String, f64), String> {
 /// Every package at `path` through the loader and its fixtures, one line
 /// per package and one per fault. The built-ins are what the ids are held
 /// against: a user package cannot take a name the window already knows.
+fn motion_folders(path: &Path) -> Result<Vec<PathBuf>, Box<dyn Error>> {
+    if path.join("template.toml").is_file() {
+        return Ok(vec![path.to_path_buf()]);
+    }
+    let entries =
+        std::fs::read_dir(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let mut folders: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|folder| folder.join("template.toml").is_file())
+        .collect();
+    folders.sort();
+    Ok(folders)
+}
+
+fn check_motion(folders: &[PathBuf], library: bool) -> Result<(), Box<dyn Error>> {
+    let mut failed = 0;
+    let mut seen = std::collections::BTreeSet::new();
+    for folder in folders {
+        let mut problems = concat_host::motion_texts::check_folder(folder, library);
+        if problems.is_empty()
+            && let Ok(package) =
+                concat_host::motion_texts::MotionPackage::from_folder_as(folder, library)
+            && !seen.insert(package.id.clone())
+        {
+            problems.push(format!("{}: another folder has this id", package.id));
+        }
+        if problems.is_empty() {
+            println!("ok    {}", folder.display());
+        } else {
+            failed += 1;
+            println!("FAIL  {}", folder.display());
+            for problem in problems {
+                for line in problem.lines() {
+                    println!("      {line}");
+                }
+            }
+        }
+    }
+    if failed > 0 {
+        return Err(format!("{failed} of {} package(s) failed", folders.len()).into());
+    }
+    println!("{} package(s) checked", folders.len());
+    Ok(())
+}
+
 fn check(path: &Path, library: bool) -> Result<(), Box<dyn Error>> {
+    if path.join("template.toml").is_file() {
+        return check_motion(&[path.to_path_buf()], library);
+    }
+    let motions = if path.join("effect.toml").is_file() {
+        Vec::new()
+    } else {
+        motion_folders(path).unwrap_or_default()
+    };
+    if !motions.is_empty() && !path.join("effect.toml").is_file() {
+        let effects = concat_effects::package_folders(path).unwrap_or_default();
+        if effects.is_empty() {
+            return check_motion(&motions, library);
+        }
+    }
     let folders = if path.join("effect.toml").is_file() {
         vec![path.to_path_buf()]
     } else {
         let folders = concat_effects::package_folders(path)?;
         if folders.is_empty() {
             return Err(format!(
-                "{}: no package here - a package is a folder with an effect.toml in it",
+                "{}: no package here - a package is a folder with an effect.toml or template.toml in it",
                 path.display()
             )
             .into());
