@@ -1,0 +1,42 @@
+format = 1
+
+[template]
+id = "concat.letter-pop"
+name = "Letter pop"
+version = 1
+duration = 3.0
+enter = 0.55
+exit = 0.35
+note = """
+Centered headline. Each glyph stays in place and pops: scale grows from nothing, overshoots rest by about a tenth on a back-out curve, then settles. Opacity reaches full in the first fifth of that glyph's pop, so the letter is readable before the scale finishes. Glyphs start 0.045 seconds apart, left to right, inside a 0.55 second entrance. There is no travel, no rotation, and no squash. The hold is still, with no loop. On the way out the line fades in place over 0.35 seconds, opacity only, last glyph first. Designed length is 3 seconds. The feeling is a short, punchy sting. Use it for a centered title or an intro opener. Do not use it as a lower third, a name plate, an ending card, or a transition.
+"""
+tags = ["title", "intro", "opener"]
+keywords = ["letter", "pop", "glyph", "stagger", "headline", "back-out", "fade"]
+
+[[slot]]
+key = "line"
+kind = "text"
+name = "Line"
+default = "Hello"
+layer = "line"
+
+[[slot]]
+key = "size"
+kind = "size"
+name = "Size"
+default = 1.0
+layers = ["line"]
+
+[[layer]]
+id = "line"
+kind = "text"
+text = "Hello"
+size = 0.11
+weight = 700
+color = "#ffffff"
+align = "center"
+shadow = true
+enter = "pop"
+exit = "fade"
+unit = "glyph"
+stagger = 0.045

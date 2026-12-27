@@ -67,7 +67,8 @@ impl Studio {
                 self.title_blocks.get(&id.to_string()).copied()
             })
             .flatten();
-        let (w, h) = if let Some(((bw, bh), _)) = painted {
+        let (w, h) = if let Some(((bw, bh), _)) = painted.filter(|((bw, bh), _)| *bw > 0 && *bh > 0)
+        {
             // The painter said how big the block came out.
             (
                 f64::from(bw) * scale / width,

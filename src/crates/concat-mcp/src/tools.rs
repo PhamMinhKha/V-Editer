@@ -385,6 +385,18 @@ pub fn catalogue() -> Vec<Tool> {
             "addTextClip",
         ),
         command(
+            "motion_text_add",
+            "Add motion text",
+            "Places a motion-text template at `start` seconds. `template` is an id from `motion_texts_list`. `duration` is the package's designed length when absent. `slots` fills published controls; omitted slots keep the package defaults when painted. The new clip's id is `createdId`.",
+            "addMotionTextClip",
+        ),
+        command(
+            "motion_text_slot",
+            "Edit a motion-text slot",
+            "Sets one published slot of a motion-text clip (`clipId`): `key` from `motion_texts_list`, and exactly one of `text`, `color` (`#rrggbb`) or `size`.",
+            "setMotionTextSlot",
+        ),
+        command(
             "title_style_words",
             "Style some of a title's words",
             "Gives some of a title's words a look of their own, as dragging over them in the window's Text tab does: the characters `start` to `end` (counted in characters of the title's text, not bytes; `end` is one past the last) wear each field of `patch` - `color` (\"#rrggbb\"), `fontWeight` (100-900), `italic`, `underline`, `strikethrough`, `fontScale` (a multiple of the title's size, 0.1-10) and `strokeColor` - over the title's own look. Fields left out stay as they were on those characters; the rest of the title is untouched and keeps following its style. Typed words carry these looks along. `timeline_read` lists them as the clip's `textRuns`.",
@@ -464,6 +476,14 @@ pub fn catalogue() -> Vec<Tool> {
             "List stickers",
             "Every card on the Stickers page, in order: its `id` and the `style` it places. Lay one with `edit_apply` and an `addShapeClip` command carrying the card's style, so it lands as the editor's own card would.",
             "shapes.list",
+            Raw,
+        )
+        .reading(),
+        method(
+            "motion_texts_list",
+            "List motion text",
+            "Every motion-text template: `id`, `name`, designed `duration`, a full motion `note` (path, timing, easing, opacity, deformation, and the moment it suits), usage `tags`, search `keywords`, and the published `slots` (`key`, `name`, `kind` of text, color or size). Read the note and tags to tell one template from another and to pick a title, an intro, or another moment. Lay one with `edit_apply` and an `addMotionTextClip` command naming the template; change a slot with `setMotionTextSlot`.",
+            "motionTexts.list",
             Raw,
         )
         .reading(),
@@ -1079,6 +1099,14 @@ mod tests {
                 json!({ "path": "/tmp/Cut", "start": 1.0, "duration": 3.0, "above": true, "style": { "content": "Hello", "fontSize": 0.08, "align": "left" }, "offsetY": -0.3 }),
             ),
             (
+                "motion_text_add",
+                json!({ "path": "/tmp/Cut", "start": 1.0, "duration": 4.0, "above": true, "template": "concat.lower-third" }),
+            ),
+            (
+                "motion_text_slot",
+                json!({ "path": "/tmp/Cut", "clipId": "c1", "key": "title", "text": "Ada" }),
+            ),
+            (
                 "title_style_words",
                 json!({ "path": "/tmp/Cut", "clipId": "c1", "start": 0, "end": 4, "patch": { "color": "#ffd400", "fontWeight": 800 } }),
             ),
@@ -1138,6 +1166,7 @@ mod tests {
             ("effects_list", json!({ "kind": "transition" })),
             ("template_list", json!({})),
             ("shapes_list", json!({})),
+            ("motion_texts_list", json!({})),
             ("clips_bounds", json!({ "path": "/tmp/Cut" })),
             (
                 "project_cover",

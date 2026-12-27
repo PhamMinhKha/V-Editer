@@ -14,8 +14,8 @@ use serde_json::{Map, Value, json};
 
 use crate::message::{
     API_VERSION, ApiError, CaptionInfo, CaptionStyleInfo, CaptionsEdited, ClipBounds, Done,
-    ErrorCode, Event, JobStatus, ModelsInfo, PackageInfo, PeaksInfo, Picture, Request, ShapeCard,
-    Started, VersionInfo, Written,
+    ErrorCode, Event, JobStatus, ModelsInfo, MotionTextCard, PackageInfo, PeaksInfo, Picture,
+    Request, ShapeCard, Started, VersionInfo, Written,
 };
 
 /// Where the published document lives: the website (ConcatApp/website)
@@ -99,6 +99,7 @@ fn reply_schema(method: &str, generator: &mut SchemaGenerator) -> Option<Value> 
         | "clips.reverse" => of::<Started>(generator),
         "models.list" => of::<ModelsInfo>(generator),
         "shapes.list" => of::<Vec<ShapeCard>>(generator),
+        "motionTexts.list" => of::<Vec<MotionTextCard>>(generator),
         "captions.styles" => of::<Vec<CaptionStyleInfo>>(generator),
         "captions.list" => of::<Vec<CaptionInfo>>(generator),
         "captions.edit" => of::<CaptionsEdited>(generator),

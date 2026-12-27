@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
+
+import { I18n } from "../i18n.slint";
+import { Theme } from "../theme/theme.slint";
+import { IconButton, Row, Section, SectionBody, SectionHeader } from "../primitives/panel.slint";
+import { Glyph } from "../icons.slint";
+import { ColourField, Param, ParamFormat } from "controls.slint";
+import { SelectedClipData } from "../timeline/model.slint";
+
+// The Text tab of a motion-text clip: only the slots the template
+// published. Font, stroke and the rest of a title's look stay in the
+// package. The motion note stays closed until the three dots open it.
+export component MotionPanel inherits VerticalLayout {
+    in property <SelectedClipData> selected;
+
+    callback set-text(key: string, value: string);
+    callback set-size(key: string, value: float);
+    callback set-colour(key: string, value: color);
+    callback commit();
+
+    property <bool> details-open;
+    property <string> details-for: root.selected.id;
+    changed details-for => {
+        root.details-open = false;
+    }
+
+    Section {
+        first: true;
+        Rectangle {
+            height: 36px;
+            SectionHeader {
+                width: parent.width;
+                height: parent.height;
+                title: I18n.t("motionPanel.slots");
+            }
+            if root.selected.motion-note != "" || root.selected.motion-tags != "": IconButton {
+                x: parent.width - self.width - 8px;
+                y: (parent.height - self.height) / 2;
+                glyph: Glyph.more;
+                label: I18n.t("motionPanel.details");
+                icon-size: 14px;
+                checked: root.details-open;
+                clicked => { root.details-open = !root.details-open; }
+            }
+        }
+        if root.details-open: SectionBody {
+            if root.selected.motion-note != "": Text {
+                text: root.selected.motion-note;
+                color: Theme.fg;
+                font-size: Theme.fs;
+                wrap: word-wrap;
+            }
+            if root.selected.motion-tags != "": Text {
+                text: root.selected.motion-tags;
+                color: Theme.fg-muted;
+                font-size: Theme.fs-sm;
+                wrap: word-wrap;
+            }
+        }
+        SectionBody {
+            for slot[index] in root.selected.motion-slots: VerticalLayout {
+                spacing: 4px;
+                if slot.kind == "text": Row {
+                    label: slot.name;
+                    TextInput {
+                        horizontal-stretch: 1;
+                        text: slot.text;
+                        color: Theme.fg;
+                        font-size: Theme.fs;
+                        single-line: true;
+                        // Typing breaks the `text` binding. The field is
+                        // reseeded when another clip is selected, and an
+                        // undo while it is not focused writes the slot
+                        // back; while it has focus the caret stays put.
+                        property <string> clip-id: root.selected.id;
+                        property <string> words: slot.text;
+                        property <string> typed-for;
+                        changed clip-id => {
+                            self.text = slot.text;
+                            self.typed-for = "";
+                        }
+                        changed words => {
+                            if (!self.has-focus) {
+                                self.text = self.words;
+                            }
+                        }
+                        edited => {
+                            self.typed-for = root.selected.id;
+                            root.set-text(slot.key, self.text);
+                        }
+                        accepted => {
+                            root.set-text(slot.key, self.text);
+                            root.commit();
+                        }
+                        changed has-focus => {
+                            if (!self.has-focus) {
+                                if (self.typed-for == root.selected.id) {
+                                    root.set-text(slot.key, self.text);
+                                }
+                                self.typed-for = "";
+                                root.commit();
+                            }
+                        }
+                    }
+                }
+                if slot.kind == "color": ColourField {
+                    label: slot.name;
+                    value: slot.colour;
+                    changed(colour) => {
+                        root.set-colour(slot.key, colour);
+                        root.commit();
+                    }
+                }
+                if slot.kind == "size": Param {
+                    label: slot.name;
+                    value: slot.size;
+                    minimum: 0.1;
+                    maximum: 4;
+                    step: 0.05;
+                    default-value: 1;
+                    fmt: ParamFormat.rate;
+                    changed(value) => {
+                        root.set-size(slot.key, value);
+                        root.commit();
+                    }
+                }
+            }
+        }
+    }
+}

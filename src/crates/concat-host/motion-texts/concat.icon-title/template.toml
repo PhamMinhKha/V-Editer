@@ -1,0 +1,55 @@
+format = 1
+
+[template]
+id = "concat.icon-title"
+name = "Icon title"
+version = 1
+duration = 3.5
+enter = 0.5
+exit = 0.35
+note = """
+Centered mark with a title under it. The icon stays in place and pops: scale grows from nothing, overshoots rest by about a tenth on a back-out curve, then settles, and opacity reaches full early. There is no travel and no rotation on the icon. The title starts about 12 percent of the frame height below its rest pose, rises into place, and fades from transparent to opaque, one word every 0.06 seconds, inside a 0.5 second entrance. The hold is still, with no loop. On the exit, over 0.35 seconds, the icon shrinks and fades on a zoom-out, and the words fade in place with no further travel. Designed length is 3.5 seconds. The feeling is a branded opener, a little playful because of the pop. Use it for an intro or a title that should carry a mark. Do not use it as a lower third, a name plate, an ending card, or a transition.
+"""
+tags = ["title", "intro", "icon", "opener"]
+keywords = ["icon", "logo", "mark", "rise", "zoom-out", "back-out", "word"]
+
+[[slot]]
+key = "title"
+kind = "text"
+name = "Title"
+default = "Watch this"
+layer = "title"
+
+[[slot]]
+key = "accent"
+kind = "color"
+name = "Accent"
+default = "#ff5a36"
+layers = ["title"]
+
+[[layer]]
+id = "mark"
+kind = "icon"
+file = "mark.png"
+x = 0.0
+y = -0.08
+width = 0.12
+height = 0.12
+enter = "pop"
+exit = "zoom-out"
+
+[[layer]]
+id = "title"
+kind = "text"
+x = 0.0
+y = 0.06
+text = "Watch this"
+size = 0.08
+weight = 700
+color = "#ffffff"
+align = "center"
+shadow = true
+enter = "rise"
+exit = "fade"
+unit = "word"
+stagger = 0.06

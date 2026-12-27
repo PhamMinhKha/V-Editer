@@ -65,8 +65,8 @@ use crate::id::{AnyId, MintError, RawId, TypedId, Writer};
 use crate::model::{
     Background, BeatMarks, CaptionLook, Color, ColorRange, Cover, Crop, CutIn, Cutout, Ease,
     Effect, FolderId, Frame, Item, ItemId, LaneId, Mask, MaskId, Media, MediaId, Model, Motion,
-    SequenceId, ShapeStyle, Speed, SpeedPoint, Stabilize, Stroke, TimedWord, Title, Violation,
-    VoiceMix,
+    MotionText, MotionValue, SequenceId, ShapeStyle, Speed, SpeedPoint, Stabilize, Stroke,
+    TimedWord, Title, Violation, VoiceMix,
 };
 use crate::table::TableError;
 use crate::time::{Tick, TickDur, TickLen};
@@ -471,6 +471,30 @@ pub enum Command {
         offset_y: Option<f64>,
         /// The words and their look; the default title when none.
         title: Option<Title>,
+    },
+    /// `addMotionTextClip`: a motion-text template.
+    AddMotionTextClip {
+        /// Where.
+        start: Tick,
+        /// How long; the package's designed length when none.
+        len: Option<TickLen>,
+        /// The lane; none picks one (see `above`).
+        lane: Option<LaneId>,
+        /// With no lane: the first free lane above everything.
+        above: bool,
+        /// Down from centred, a share of the frame's height.
+        offset_y: Option<f64>,
+        /// The instance.
+        text: MotionText,
+    },
+    /// `setMotionTextSlot`: one published slot of a motion-text clip.
+    SetMotionTextSlot {
+        /// The clip.
+        item: ItemId,
+        /// The slot's key.
+        key: String,
+        /// The value.
+        value: MotionValue,
     },
     /// `addShapeClip`: a figure over the picture.
     AddShapeClip {
@@ -1065,6 +1089,8 @@ impl Command {
             Command::AddClip { .. } | Command::AddClipAtFirstFree { .. } => "Add clip",
             Command::AddClipsInSequence { .. } => "Add clips",
             Command::AddTextClip { .. } => "Add title",
+            Command::AddMotionTextClip { .. } => "Add motion text",
+            Command::SetMotionTextSlot { .. } => "Edit motion text",
             Command::AddShapeClip { .. } => "Add shape",
             Command::AddLayerClip { .. } => "Add layer",
             Command::AddTransitionClip { .. } => "Add transition",
@@ -1378,6 +1404,19 @@ impl Ed<'_> {
                 self.created_item(id);
                 Ok(())
             }
+            C::AddMotionTextClip {
+                start,
+                len,
+                lane,
+                above,
+                offset_y,
+                text,
+            } => {
+                let id = self.add_motion_text(*start, *len, *lane, *above, *offset_y, text)?;
+                self.created_item(id);
+                Ok(())
+            }
+            C::SetMotionTextSlot { item, key, value } => self.set_motion_slot(*item, key, value),
             C::AddShapeClip {
                 start,
                 len,

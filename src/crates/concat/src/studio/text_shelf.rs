@@ -43,6 +43,7 @@ impl Studio {
     pub fn show_text_shelf(&mut self) {
         if !self.text_shelf.shown {
             self.text_shelf.shown = true;
+            self.paint_motion_cards();
             self.paint_text_cards();
             self.fetch_card_pictures(true);
         }
@@ -156,34 +157,114 @@ impl Studio {
         }
         let view = &self.library[SHELF];
         let query = view.query.trim().to_lowercase();
-        let group = usize::try_from(view.group)
-            .ok()
-            .and_then(|index| groups.get(index).copied());
+        let motion_shelf = groups.len();
+        let group = usize::try_from(view.group).ok();
+        let looking_at_motion = query.is_empty() && group == Some(motion_shelf);
         let shown: Vec<&Look<'_>> = looks
             .iter()
             .filter(|look| {
-                if query.is_empty() {
-                    group.is_none_or(|group| look.category() == group)
-                } else {
+                if !query.is_empty() {
                     // Across every shelf, as the effect libraries search.
                     look.found_by(&query)
+                } else if looking_at_motion {
+                    false
+                } else {
+                    group
+                        .and_then(|index| groups.get(index).copied())
+                        .is_none_or(|group| look.category() == group)
                 }
             })
             .collect();
-        sync(
-            &models.text_cards,
-            shown.into_iter().map(|look| self.text_card(look)).collect(),
-        );
-        sync(
-            &models.text_groups,
-            groups
-                .into_iter()
-                .map(|group| match group {
-                    presets::OWN_SHELF => t("textPanel.myStyles").into(),
-                    group => group.into(),
-                })
-                .collect(),
-        );
+        let mut cards: Vec<TextCardData> =
+            shown.into_iter().map(|look| self.text_card(look)).collect();
+        if query.is_empty() && group.is_some_and(|index| index != motion_shelf) {
+            // A look shelf: the motion cards stay on their own.
+        } else {
+            cards.extend(self.motion_cards(&query));
+        }
+        sync(&models.text_cards, cards);
+        let mut names: Vec<SharedString> = groups
+            .into_iter()
+            .map(|group| match group {
+                presets::OWN_SHELF => t("textPanel.myStyles").into(),
+                group => group.into(),
+            })
+            .collect();
+        names.push(t("textPanel.motion").into());
+        sync(&models.text_groups, names);
+    }
+
+    /// Motion-text cards: rest frames of the packages, filtered by `query`.
+    fn motion_cards(&self, query: &str) -> Vec<TextCardData> {
+        concat_host::motion_texts::all(&self.host.dirs)
+            .into_iter()
+            .filter(|package| concat_host::motion_texts::found_by(package, query))
+            .map(|package| {
+                let id = format!("motion/{}", package.id);
+                let liked = self.prefs.favourites.iter().any(|held| held == &id);
+                TextCardData {
+                    id: id.as_str().into(),
+                    name: package.name.as_str().into(),
+                    note: package.note.as_str().into(),
+                    tags: package.tags.join(" · ").as_str().into(),
+                    liked,
+                    art: self
+                        .text_shelf
+                        .pictures
+                        .get(&id)
+                        .cloned()
+                        .unwrap_or_default(),
+                    own: false,
+                    state: CardState::Here,
+                }
+            })
+            .collect()
+    }
+
+    /// Paints each motion-text card's rest frame, once.
+    fn paint_motion_cards(&mut self) {
+        let mut fonts = concat_text::Fonts::new();
+        let packages = concat_host::motion_texts::all(&self.host.dirs);
+        for package in packages {
+            let id = format!("motion/{}", package.id);
+            if self.text_shelf.pictures.contains_key(&id) {
+                continue;
+            }
+            if let Some(font) = &package.font {
+                fonts.add_file(font);
+            }
+            self.store_motion_card(&id, &fonts, &package);
+        }
+    }
+
+    fn store_motion_card(
+        &mut self,
+        id: &str,
+        fonts: &concat_text::Fonts,
+        package: &concat_host::motion_texts::MotionPackage,
+    ) {
+        let text = concat_host::motion_texts::instance(package);
+        let at = package.enter.max(0.0);
+        match concat_host::motion_texts::paint(
+            fonts,
+            &self.host.dirs,
+            &text,
+            320,
+            180,
+            at,
+            package.duration,
+        ) {
+            Ok(painted) => {
+                let (rgba, width, height) = motion_card(&painted);
+                let buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+                    &rgba, width, height,
+                );
+                self.text_shelf
+                    .pictures
+                    .insert(id.to_owned(), slint::Image::from_rgba8(buffer));
+            }
+            Err(why) => log::warn!("text: the card of {id} was not painted: {why}"),
+        }
     }
 
     /// A look's card.
@@ -195,6 +276,9 @@ impl Studio {
         TextCardData {
             id: id.as_str().into(),
             name: name.as_str().into(),
+            note: "".into(),
+            tags: "".into(),
+            liked: false,
             art: self
                 .text_shelf
                 .pictures
@@ -206,6 +290,93 @@ impl Studio {
             state,
         }
     }
+}
+
+/// A motion template's rest frame, cropped to its ink and set on a card,
+/// so the shelf shows the composition rather than a small mark in a
+/// full frame of empty space.
+fn motion_card(painted: &concat_host::motion_texts::Painted) -> (Vec<u8>, u32, u32) {
+    const CARD: (u32, u32) = (320, 180);
+    const GROUND: [u8; 3] = [0x1c, 0x1c, 0x1e];
+    let mut out = vec![0u8; (CARD.0 * CARD.1 * 4) as usize];
+    for pixel in out.chunks_exact_mut(4) {
+        pixel[0] = GROUND[0];
+        pixel[1] = GROUND[1];
+        pixel[2] = GROUND[2];
+        pixel[3] = 255;
+    }
+    if painted.block_width == 0 || painted.block_height == 0 {
+        return (out, CARD.0, CARD.1);
+    }
+    let left = (painted.width as i32 / 2 + painted.block_dx - painted.block_width as i32 / 2)
+        .clamp(0, painted.width as i32);
+    let top = (painted.height as i32 / 2 + painted.block_dy - painted.block_height as i32 / 2)
+        .clamp(0, painted.height as i32);
+    let crop_w = painted
+        .block_width
+        .min(painted.width.saturating_sub(left as u32))
+        .max(1);
+    let crop_h = painted
+        .block_height
+        .min(painted.height.saturating_sub(top as u32))
+        .max(1);
+    let fit = ((CARD.0 as f64 * 0.86) / f64::from(crop_w))
+        .min((CARD.1 as f64 * 0.78) / f64::from(crop_h));
+    let draw_w = (f64::from(crop_w) * fit).round().max(1.0) as u32;
+    let draw_h = (f64::from(crop_h) * fit).round().max(1.0) as u32;
+    let origin_x = (CARD.0.saturating_sub(draw_w) / 2) as i32;
+    let origin_y = (CARD.1.saturating_sub(draw_h) / 2) as i32;
+    for y in 0..draw_h {
+        let src_y =
+            f64::from(top) + (f64::from(y) + 0.5) * f64::from(crop_h) / f64::from(draw_h) - 0.5;
+        for x in 0..draw_w {
+            let src_x = f64::from(left)
+                + (f64::from(x) + 0.5) * f64::from(crop_w) / f64::from(draw_w)
+                - 0.5;
+            let sample = sample_rgba(&painted.rgba, painted.width, painted.height, src_x, src_y);
+            let dst_x = origin_x + x as i32;
+            let dst_y = origin_y + y as i32;
+            if dst_x < 0 || dst_y < 0 || dst_x >= CARD.0 as i32 || dst_y >= CARD.1 as i32 {
+                continue;
+            }
+            let dst = ((dst_y as u32 * CARD.0 + dst_x as u32) * 4) as usize;
+            let alpha = u32::from(sample[3]);
+            for channel in 0..3 {
+                let over =
+                    u32::from(sample[channel]) * alpha + u32::from(GROUND[channel]) * (255 - alpha);
+                out[dst + channel] = ((over + 127) / 255) as u8;
+            }
+        }
+    }
+    (out, CARD.0, CARD.1)
+}
+
+/// Bilinear sample of a straight RGBA painting, so a card scaled up from
+/// a small rest frame stays smooth.
+fn sample_rgba(rgba: &[u8], width: u32, height: u32, x: f64, y: f64) -> [u8; 4] {
+    if width == 0 || height == 0 {
+        return [0; 4];
+    }
+    let x = x.clamp(0.0, f64::from(width - 1));
+    let y = y.clamp(0.0, f64::from(height - 1));
+    let x0 = x.floor() as u32;
+    let y0 = y.floor() as u32;
+    let x1 = (x0 + 1).min(width - 1);
+    let y1 = (y0 + 1).min(height - 1);
+    let tx = x - f64::from(x0);
+    let ty = y - f64::from(y0);
+    let at = |px: u32, py: u32| ((py * width + px) * 4) as usize;
+    let mut out = [0u8; 4];
+    for channel in 0..4 {
+        let p00 = f64::from(rgba[at(x0, y0) + channel]);
+        let p10 = f64::from(rgba[at(x1, y0) + channel]);
+        let p01 = f64::from(rgba[at(x0, y1) + channel]);
+        let p11 = f64::from(rgba[at(x1, y1) + channel]);
+        let top = p00 + (p10 - p00) * tx;
+        let bottom = p01 + (p11 - p01) * tx;
+        out[channel] = (top + (bottom - top) * ty).round().clamp(0.0, 255.0) as u8;
+    }
+    out
 }
 
 /// A look on the shelves: one that can be worn, or one the library lists.

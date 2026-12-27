@@ -77,7 +77,7 @@ pub fn kind(doc: &Model, item: &Item) -> Kind {
             Some(MediaKind::Image) => Kind::Image,
             Some(MediaKind::Unknown(_)) | None => Kind::Other,
         },
-        Content::Title(_) => Kind::Text,
+        Content::Title(_) | Content::MotionText(_) => Kind::Text,
         Content::Shape(_) => Kind::Shape,
         Content::Layer => Kind::Layer,
         Content::SoundLayer => Kind::SoundLayer,

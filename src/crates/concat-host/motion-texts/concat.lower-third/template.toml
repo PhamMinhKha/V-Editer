@@ -1,0 +1,79 @@
+format = 1
+
+[template]
+id = "concat.lower-third"
+name = "Lower third"
+version = 1
+duration = 4.0
+enter = 0.45
+exit = 0.35
+note = """
+Name plate in the lower left. The accent bar travels leftward across a full frame width and stops on its rest pose; opacity stays at 1, with no scale, rotation, or squash. The entrance uses a cubic ease-out over 0.45 seconds, so the bar arrives fast and slows into place. The title fades in as one block, opacity only. The subtitle starts about 12 percent of the frame height below its rest pose, rises into place, and fades from transparent to opaque, one word every 0.04 seconds. The hold is still. On the exit, over 0.35 seconds, the bar slides left again on a cubic ease-in and leaves the frame, the title fades, and the subtitle fades. Designed length is 4 seconds. The feeling is calm and informational. Use it while a speaker is on camera, for a name and a role. Do not use it as a centered opener, an intro sting, an ending card, or a transition.
+"""
+tags = ["lower-third", "name", "interview"]
+keywords = ["name", "role", "subtitle", "speaker", "slide-left", "ease-out", "caption-bar"]
+
+[[slot]]
+key = "title"
+kind = "text"
+name = "Title"
+default = "Your name"
+layer = "title"
+
+[[slot]]
+key = "subtitle"
+kind = "text"
+name = "Subtitle"
+default = "Your role"
+layer = "subtitle"
+
+[[slot]]
+key = "accent"
+kind = "color"
+name = "Accent"
+default = "#ff5a36"
+layers = ["bar"]
+
+[[layer]]
+id = "bar"
+kind = "shape"
+shape = "square"
+x = -0.22
+y = 0.32
+width = 0.62
+height = 0.14
+fill = "#ff5a36"
+corner = 0.12
+enter = "slide-left"
+exit = "slide-left"
+
+[[layer]]
+id = "title"
+kind = "text"
+x = -0.37
+y = 0.295
+text = "Your name"
+size = 0.042
+weight = 700
+color = "#ffffff"
+align = "left"
+shadow = false
+enter = "fade"
+exit = "fade"
+unit = "block"
+
+[[layer]]
+id = "subtitle"
+kind = "text"
+x = -0.37
+y = 0.352
+text = "Your role"
+size = 0.028
+weight = 500
+color = "#ffe8e0"
+align = "left"
+shadow = false
+enter = "rise"
+exit = "fade"
+unit = "word"
+stagger = 0.04

@@ -191,6 +191,23 @@ pub struct WordRect {
     pub height: u32,
 }
 
+/// One glyph's box on the canvas, in the order the line was shaped, left
+/// to right as seen. `cluster` is the byte in the title's words the glyph
+/// belongs to, so a stagger can group glyphs into letters or words.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct GlyphRect {
+    /// The box's left edge.
+    pub x: i32,
+    /// The box's top edge.
+    pub y: i32,
+    /// The box's width.
+    pub width: u32,
+    /// The box's height.
+    pub height: u32,
+    /// The byte in [`TitleStyle::content`] this glyph belongs to.
+    pub cluster: usize,
+}
+
 /// The finished title as pixels: the canvas, RGBA with straight alpha,
 /// for a monitor that wants it now and not from a file.
 #[derive(Clone, PartialEq, Debug)]
@@ -215,6 +232,8 @@ pub struct RenderedFrame {
     pub words: Vec<WordRect>,
     /// See [`Rendered::runs`].
     pub runs: Vec<Option<WordRect>>,
+    /// See [`Rendered::glyphs`].
+    pub glyphs: Vec<GlyphRect>,
 }
 
 /// The finished title.
@@ -255,6 +274,9 @@ pub struct Rendered {
     /// of its characters, at their own size; none for a run with nothing
     /// set. What a caller moving one word on its own moves it about.
     pub runs: Vec<Option<WordRect>>,
+    /// Every glyph's box on the canvas, in the order each line was shaped.
+    /// A motion-text stagger reads these to move one letter at a time.
+    pub glyphs: Vec<GlyphRect>,
 }
 
 /// What can go wrong. Fonts fall back rather than fail, so this is short.
@@ -1059,6 +1081,9 @@ struct Line {
     /// The stretches set in one look, `(look, start_x, end_x)` left to
     /// right: where a look's underline and strike are ruled.
     stretches: Vec<(usize, f32, f32)>,
+    /// Each glyph's cluster, as a byte into the title's words, and the
+    /// span it advances over in pen space.
+    spans: Vec<(usize, f32, f32)>,
     /// The tallest of its looks' ascents and descents, and its biggest em,
     /// in pixels: a line with one big word is as tall as that word.
     ascent: f32,
@@ -1140,6 +1165,8 @@ struct Setter<'a> {
 /// and the face and the look each byte is set in.
 struct Paragraph<'a> {
     text: &'a str,
+    /// Byte of [`TitleStyle::content`] where `text` begins.
+    base: usize,
     bidi: ParagraphBidiInfo<'a>,
     face_of: &'a [usize],
     look_of: &'a [usize],
@@ -1237,6 +1264,7 @@ impl Setter<'_> {
                 width: 0.0,
                 words: Vec::new(),
                 stretches: Vec::new(),
+                spans: Vec::new(),
                 ascent,
                 descent,
                 em,
@@ -1378,6 +1406,10 @@ impl Setter<'_> {
             width,
             words,
             stretches,
+            spans: spans
+                .into_iter()
+                .map(|(cluster, left, right, _)| (para.base + cluster, left, right))
+                .collect(),
             ascent,
             descent,
             em,
@@ -1518,7 +1550,7 @@ pub fn render(
     width: u32,
     height: u32,
 ) -> Result<Rendered, Error> {
-    let (canvas, block, words, runs) = paint(fonts, style, width, height)?;
+    let (canvas, block, words, runs, glyphs) = paint(fonts, style, width, height)?;
     let png = encode_png(&canvas)?;
     Ok(Rendered {
         png,
@@ -1531,6 +1563,7 @@ pub fn render(
         block_dy: block.3,
         words,
         runs,
+        glyphs,
     })
 }
 
@@ -1569,7 +1602,7 @@ pub fn render_frame(
     width: u32,
     height: u32,
 ) -> Result<RenderedFrame, Error> {
-    let (canvas, block, words, runs) = paint(fonts, style, width, height)?;
+    let (canvas, block, words, runs, glyphs) = paint(fonts, style, width, height)?;
     Ok(RenderedFrame {
         rgba: straight_rgba(&canvas),
         width: canvas.width(),
@@ -1581,6 +1614,7 @@ pub fn render_frame(
         block_dy: block.3,
         words,
         runs,
+        glyphs,
     })
 }
 
@@ -1644,7 +1678,13 @@ impl Ink {
 }
 
 /// What [`paint`] hands back.
-type Painted = (Pixmap, Block, Vec<WordRect>, Vec<Option<WordRect>>);
+type Painted = (
+    Pixmap,
+    Block,
+    Vec<WordRect>,
+    Vec<Option<WordRect>>,
+    Vec<GlyphRect>,
+);
 
 /// The canvas with the title on it, the block, and every word's box on the
 /// canvas in reading order.
@@ -1755,6 +1795,7 @@ fn paint(fonts: &Fonts, style: &TitleStyle, width: u32, height: u32) -> Result<P
             let at = text.as_ptr() as usize - style.content.as_ptr() as usize;
             let para = Paragraph {
                 text,
+                base: at,
                 bidi: ParagraphBidiInfo::new(text, None),
                 face_of,
                 look_of: look_of.get(at..at + text.len()).unwrap_or(&[]),
@@ -1771,6 +1812,7 @@ fn paint(fonts: &Fonts, style: &TitleStyle, width: u32, height: u32) -> Result<P
             (0, 0, 0, 0),
             Vec::new(),
             vec![None; style.runs.len()],
+            Vec::new(),
         ));
     }
     // Each baseline below the first by the pitch of the bigger of the two
@@ -1876,6 +1918,7 @@ fn paint(fonts: &Fonts, style: &TitleStyle, width: u32, height: u32) -> Result<P
         })
         .collect();
     let mut word_rects = Vec::new();
+    let mut glyph_rects = Vec::new();
     for (row, line) in lines.iter().enumerate() {
         let indent = indent_of(line);
         let baseline = baseline_of(row);
@@ -1910,6 +1953,15 @@ fn paint(fonts: &Fonts, style: &TitleStyle, width: u32, height: u32) -> Result<P
                 y: line_top.round() as i32,
                 width: (end_x - start_x).max(0.0).round() as u32,
                 height: (line.ascent + line.descent).round() as u32,
+            });
+        }
+        for &(cluster, start_x, end_x) in &line.spans {
+            glyph_rects.push(GlyphRect {
+                x: (left + indent + start_x).round() as i32,
+                y: line_top.round() as i32,
+                width: (end_x - start_x).max(0.0).round() as u32,
+                height: (line.ascent + line.descent).round() as u32,
+                cluster,
             });
         }
     }
@@ -2107,6 +2159,10 @@ fn paint(fonts: &Fonts, style: &TitleStyle, width: u32, height: u32) -> Result<P
         word.x += margin_x as i32;
         word.y += margin_y as i32;
     }
+    for glyph in &mut glyph_rects {
+        glyph.x += margin_x as i32;
+        glyph.y += margin_y as i32;
+    }
     let run_rects: Vec<Option<WordRect>> = run_rects
         .into_iter()
         .map(|rect| {
@@ -2281,6 +2337,7 @@ fn paint(fonts: &Fonts, style: &TitleStyle, width: u32, height: u32) -> Result<P
         (outer_w.round() as u32, outer_h.round() as u32, block_dx, 0),
         word_rects,
         run_rects,
+        glyph_rects,
     ))
 }
 
@@ -3422,5 +3479,30 @@ mod tests {
         let plated = render(&fonts, &plated, 640, 360).expect("renders");
         assert!(plated.block_width > one.block_width);
         assert!(plated.block_height > one.block_height);
+    }
+
+    /// Each letter has a box of its own, left to right, and the boxes
+    /// sit inside the words they belong to.
+    #[test]
+    fn each_glyph_has_a_box_inside_its_word() {
+        let fonts = Fonts::new();
+        let frame = render_frame(&fonts, &style("Hi there"), 640, 360).expect("renders");
+        assert!(frame.glyphs.len() >= 7, "{:?}", frame.glyphs);
+        assert_eq!(frame.words.len(), 2);
+        let mut last = i32::MIN;
+        for glyph in &frame.glyphs {
+            assert!(glyph.width > 0 && glyph.height > 0, "{glyph:?}");
+            assert!(glyph.x >= last, "glyphs run left to right: {glyph:?}");
+            last = glyph.x;
+            let letter = &"Hi there"[glyph.cluster..].chars().next();
+            assert!(
+                letter.is_some(),
+                "cluster {} is in the words",
+                glyph.cluster
+            );
+        }
+        let hi = frame.words[0];
+        let first = frame.glyphs[0];
+        assert!(first.x >= hi.x - 1 && first.x < hi.x + hi.width as i32);
     }
 }

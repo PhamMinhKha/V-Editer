@@ -29,6 +29,12 @@ import { ColourField, Param, ParamFormat, SearchField, SwitchRow } from "control
 export struct TextCardData {
     id: string,
     name: string,
+    /// What a motion-text template's motion does. Empty on a text style.
+    note: string,
+    /// A motion-text template's usage labels, joined for the card. Empty on a text style.
+    tags: string,
+    /// Marked by the person. Only a motion-text card offers the mark.
+    liked: bool,
     art: image,
     /// Saved by the person, so theirs to delete.
     own: bool,

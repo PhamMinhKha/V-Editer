@@ -64,15 +64,24 @@ impl Studio {
                 })
             }
             // A title: the preset's id rides where a file's media id would,
-            // "default" for the plain one.
-            "text" => Some(DropPlan {
-                kind: ClipKind::Text,
-                label: label.to_owned(),
-                media: id.to_owned(),
-                start: 0.0,
-                duration: LAYER_DURATION,
-                row: 0,
-            }),
+            // "default" for the plain one. A motion-text card's id is
+            // `motion/` and the package id, so the colon split stays intact.
+            "text" => {
+                let duration = id
+                    .strip_prefix("motion/")
+                    .map(|template| {
+                        concat_host::motion_texts::duration_of(&self.host.dirs, template) as f32
+                    })
+                    .unwrap_or(LAYER_DURATION);
+                Some(DropPlan {
+                    kind: ClipKind::Text,
+                    label: label.to_owned(),
+                    media: id.to_owned(),
+                    start: 0.0,
+                    duration,
+                    row: 0,
+                })
+            }
             // A figure from the Stickers page: the shape's name rides
             // where a file's media id would, and the label is what the
             // lane will call it.
@@ -244,7 +253,7 @@ impl Studio {
         // Off, a drop onto a clip lands on a lane of its own above it.
         let ripple = self.prefs.magnetic();
         let created = if plan.kind == ClipKind::Text {
-            self.add_title(Some(lane), start, len, &plan.media)
+            self.add_text_card(Some(lane), start, len, &plan.media)
         } else if plan.kind == ClipKind::Shape {
             self.add_shape(Some(lane), start, len, &plan.media, &plan.label)
         } else if matches!(
@@ -317,7 +326,7 @@ impl Studio {
         let start = doc_view::tick(seconds);
         let len = doc_view::len(f64::from(plan.duration));
         let created = if plan.kind == ClipKind::Text {
-            self.add_title(None, start, len, &plan.media)
+            self.add_text_card(None, start, len, &plan.media)
         } else if plan.kind == ClipKind::Shape {
             self.add_shape(None, start, len, &plan.media, &plan.label)
         } else if matches!(
@@ -340,6 +349,43 @@ impl Studio {
         if let Some(id) = created {
             self.selection = vec![id];
         }
+    }
+
+    /// A Text-page card: a motion-text template when the id starts
+    /// `motion/`, otherwise a title preset.
+    fn add_text_card(
+        &mut self,
+        lane: Option<LaneId>,
+        start: Tick,
+        len: TickLen,
+        id: &str,
+    ) -> Option<String> {
+        if let Some(template) = id.strip_prefix("motion/") {
+            self.add_motion_text(lane, start, len, template)
+        } else {
+            self.add_title(lane, start, len, id)
+        }
+    }
+
+    /// Places one motion-text template: the instance carries the package
+    /// id, its version, and the published slot defaults.
+    fn add_motion_text(
+        &mut self,
+        lane: Option<LaneId>,
+        start: Tick,
+        len: TickLen,
+        template: &str,
+    ) -> Option<String> {
+        let package = concat_host::motion_texts::find(&self.host.dirs, template)?;
+        let text = concat_host::motion_texts::instance(&package);
+        self.apply_making(Command::AddMotionTextClip {
+            start,
+            len: Some(len),
+            lane,
+            above: true,
+            offset_y: None,
+            text,
+        })
     }
 
     /// Places a title in the look a preset names - "default" for the plain

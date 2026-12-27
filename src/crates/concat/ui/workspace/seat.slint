@@ -371,6 +371,9 @@ export component Seat inherits Rectangle {
             transition-choices: Editor.transition-choices;
             clip-set(field, value) => { Editor.clip-set(field, value); }
             clip-set-text(field, value) => { Editor.clip-set-text(field, value); }
+            motion-slot-text(key, value) => { Editor.motion-slot-text(key, value); }
+            motion-slot-size(key, value) => { Editor.motion-slot-size(key, value); }
+            motion-slot-colour(key, value) => { Editor.motion-slot-colour(key, value); }
             clip-set-words(text, caret) => { Editor.clip-set-words(text, caret); }
             clip-select-words(anchor, cursor) => { Editor.clip-select-words(anchor, cursor); }
             clip-reset-words => { Editor.clip-reset-words(); }

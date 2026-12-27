@@ -122,6 +122,7 @@ fn kind_of(doc: &Model, item: &Item) -> &'static str {
             Some(MediaKind::Unknown(_)) | None => "unknown",
         },
         Content::Title(_) => "text",
+        Content::MotionText(_) => "motionText",
         Content::Shape(_) => "shape",
         Content::Layer => "layer",
         Content::SoundLayer => "soundLayer",
@@ -202,6 +203,29 @@ fn clip_of(doc: &Model, project: &Value, id: ItemId, item: &Item) -> Value {
                 let runs = &project["items"][id.to_string()]["content"]["title"]["runs"];
                 out.insert("textRuns".into(), runs.clone());
             }
+        }
+        Content::MotionText(text) => {
+            out.insert("template".into(), json!(text.template));
+            out.insert(
+                "slots".into(),
+                json!(
+                    text.slots
+                        .iter()
+                        .map(|slot| match &slot.value {
+                            concat_doc::model::MotionValue::Text(words) => {
+                                json!({ "key": slot.key, "text": words })
+                            }
+                            concat_doc::model::MotionValue::Color(color) => json!({
+                                "key": slot.key,
+                                "color": format!("#{:02x}{:02x}{:02x}", color.r, color.g, color.b)
+                            }),
+                            concat_doc::model::MotionValue::Size(size) => {
+                                json!({ "key": slot.key, "size": size })
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                ),
+            );
         }
         Content::Shape(style) => {
             out.insert("shape".into(), json!(shape_name(&style.kind)));

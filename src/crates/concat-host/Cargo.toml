@@ -32,6 +32,8 @@ concat-sched.workspace = true
 concat-effects.workspace = true
 # Titles become pictures here; see titles.rs.
 concat-text.workspace = true
+# Motion-text layers are posed and composited here; see motion_texts.rs.
+tiny-skia = { version = "0.12", features = ["png-format"] }
 # The cutout models and their masks; `infer` because the host is what
 # runs them, and ureq because the host is what fetches them.
 concat-vision = { workspace = true, features = ["infer"] }

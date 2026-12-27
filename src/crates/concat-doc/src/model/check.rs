@@ -23,6 +23,7 @@ use super::index::lowest;
 use super::item::{Content, Heard, Item, LinkKind, MediaCut, Take};
 use super::look::{Finish, ShapeStyle, Title};
 use super::media::{Media, MediaKind};
+use super::motion_text::{MotionText, MotionValue};
 use super::sequence::{Background, Cover, Marker};
 use super::timing::{GraphFault, TimeCurve, TimeMap, dur_in_range, len_in_range, tick_in_range};
 use super::{Model, ModelChanges};
@@ -837,6 +838,7 @@ fn one_item(cx: &mut Check<'_>, id: ItemId, item: &Item) {
             }
         }
         Content::Title(title) => self::title(cx, any, title),
+        Content::MotionText(text) => self::motion_text(cx, any, text),
         Content::Shape(shape) => self::shape(cx, any, shape),
         Content::Transition(effect) => cx.effect(effect, &BTreeSet::new()),
         Content::Layer | Content::SoundLayer | Content::Unknown { .. } => {}
@@ -1247,6 +1249,26 @@ fn link(cx: &mut Check<'_>, id: ItemId, item: &Item, to: ItemId, kind: &LinkKind
             .is_some_and(|theirs| theirs.kind == LinkKind::SoundOf)
         {
             cx.fault(id, Rule::LinkChain { to });
+        }
+    }
+}
+
+fn motion_text(cx: &mut Check<'_>, id: AnyId, text: &MotionText) {
+    if text.template.trim().is_empty() {
+        cx.fault(id, Rule::EmptyPackage);
+    }
+    let mut keys = std::collections::BTreeSet::new();
+    for slot in &text.slots {
+        if slot.key.trim().is_empty() || !keys.insert(slot.key.as_str()) {
+            cx.fault(
+                id,
+                Rule::EmptyParam {
+                    name: slot.key.clone(),
+                },
+            );
+        }
+        if let MotionValue::Size(size) = slot.value {
+            cx.number(id, "motion_text.size", size, Domain::Positive);
         }
     }
 }

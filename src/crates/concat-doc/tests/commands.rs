@@ -12,9 +12,9 @@ use concat_doc::commands::{
 use concat_doc::model::{
     Background, BeatMarks, CaptionLook, Color, ColorRange, Content, Cover, Crop, Cutout,
     CutoutMode, Ease, Effect, EffectId, FolderId, Frame, Item, ItemId, LaneId, LinkKind, Mask,
-    MaskId, Media, MediaId, MediaKind, Model, Motion, Move, SequenceId, ShapeStyle, Size,
-    SpeedGraph, SpeedPoint, Stabilize, Stroke, Subject, Take, TimeCurve, TimeMap, Title, VoiceKind,
-    VoiceMix,
+    MaskId, Media, MediaId, MediaKind, Model, Motion, MotionSlot, MotionText, MotionValue, Move,
+    SequenceId, ShapeStyle, Size, SpeedGraph, SpeedPoint, Stabilize, Stroke, Subject, Take,
+    TimeCurve, TimeMap, Title, VoiceKind, VoiceMix,
 };
 use concat_doc::{
     Budget, Document, Entry as Step, History, Origin, TICKS_PER_SECOND, Tick, TickDur, TickLen,
@@ -591,6 +591,44 @@ fn a_title_lands_above_the_picture() {
     assert_eq!(t.name, "Hello");
     assert_eq!(t.picture.offset_y.value, 3.0);
     assert_eq!(t.len, len(2.0));
+}
+
+#[test]
+fn a_motion_text_lands_and_a_slot_rewrites_its_name() {
+    let mut h = project();
+    let text = MotionText {
+        template: "concat.lower-third".into(),
+        version: 1,
+        slots: vec![MotionSlot {
+            key: "title".into(),
+            value: MotionValue::Text("Your name".into()),
+        }],
+    };
+    let id: ItemId = created(&exec(
+        &mut h,
+        Command::AddMotionTextClip {
+            start: Tick::ZERO,
+            len: Some(len(4.0)),
+            lane: None,
+            above: true,
+            offset_y: None,
+            text,
+        },
+    ));
+    assert_eq!(item(&h, id).name, "Your name");
+    exec(
+        &mut h,
+        Command::SetMotionTextSlot {
+            item: id,
+            key: "title".into(),
+            value: MotionValue::Text("Ada".into()),
+        },
+    );
+    assert_eq!(item(&h, id).name, "Ada");
+    let Content::MotionText(held) = &item(&h, id).content else {
+        panic!("a motion text");
+    };
+    assert_eq!(held.text("title"), Some("Ada"));
 }
 
 #[test]

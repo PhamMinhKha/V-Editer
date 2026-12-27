@@ -393,6 +393,10 @@ pub enum Request {
     /// card's `style` as the command's, so it lands as the window's would.
     #[serde(rename = "shapes.list")]
     ShapesList,
+    /// Motion-text templates: id, name, and the slots a person can edit.
+    /// A caller lays one with `edit.apply` `addMotionTextClip`.
+    #[serde(rename = "motionTexts.list")]
+    MotionTextsList,
     /// Every speech model on offer, for hearing (captions) and for reading
     /// aloud (speech), whether each is downloaded, and the voices.
     #[serde(rename = "models.list")]
@@ -793,6 +797,8 @@ pub enum Reply {
     Models(ModelsInfo),
     /// [`Request::ShapesList`].
     Shapes(Vec<ShapeCard>),
+    /// [`Request::MotionTextsList`].
+    MotionTexts(Vec<MotionTextCard>),
     /// [`Request::CaptionsStyles`].
     CaptionStyles(Vec<CaptionStyleInfo>),
     /// [`Request::ClipsBounds`].
@@ -824,6 +830,42 @@ pub struct ClipBounds {
     pub offset_x: f64,
     /// The same down the frame, a fraction of its height.
     pub offset_y: f64,
+}
+
+/// One published slot of a motion-text template.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MotionTextSlot {
+    /// The key `setMotionTextSlot` takes.
+    pub key: String,
+    /// The name the inspector shows.
+    pub name: String,
+    /// `text`, `color` or `size`.
+    pub kind: String,
+}
+
+/// One motion-text template.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MotionTextCard {
+    /// The package id, `author.name`.
+    pub id: String,
+    /// The name a card shows.
+    pub name: String,
+    /// The package version an instance records.
+    pub version: u32,
+    /// Designed length, seconds.
+    pub duration: f64,
+    /// The motion in full: path, timing, easing, opacity, deformation, and the moment it suits.
+    pub note: String,
+    /// Where the template is used, such as `title`, `intro` or `lower-third`.
+    pub tags: Vec<String>,
+    /// Extra words a search finds the template by.
+    pub keywords: Vec<String>,
+    /// Published slots, in order.
+    pub slots: Vec<MotionTextSlot>,
 }
 
 /// One card on the Stickers page.

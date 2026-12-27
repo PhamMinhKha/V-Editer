@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::id::TypedId;
 use crate::model::{
     Content, Effect, Enhanced, Entry, Item, ItemId, LaneId, Link, LinkKind, Media, MediaCut,
-    MediaId, MediaKind, Picture, ShapeStyle, Sound, Take, Title,
+    MediaId, MediaKind, MotionText, MotionValue, Picture, ShapeStyle, Sound, Take, Title,
 };
 use crate::time::{TICKS_PER_SECOND, Tick, TickDur, TickLen};
 
@@ -159,6 +159,65 @@ impl Ed<'_> {
             item.picture.offset_y.value = y.clamp(-3.0, 3.0);
         }
         self.insert_item(item)
+    }
+
+    /// `addMotionTextClip`.
+    pub(crate) fn add_motion_text(
+        &mut self,
+        start: Tick,
+        len: Option<TickLen>,
+        lane: Option<LaneId>,
+        above: bool,
+        offset_y: Option<f64>,
+        text: &MotionText,
+    ) -> Result<ItemId, CommandError> {
+        if text.template.trim().is_empty() {
+            return Err(CommandError::Refused(
+                "A motion text names no template.".to_owned(),
+            ));
+        }
+        let start = floor_zero(start);
+        let len = len.unwrap_or(TITLE_LEN);
+        let lane = self.lane_for(lane, above, start, len)?;
+        let mut item = Item::new(lane, start, len, Content::MotionText(text.clone()));
+        item.name = first_line(text.headline());
+        if let Some(y) = offset_y.filter(|y| y.is_finite()) {
+            item.picture.offset_y.value = y.clamp(-3.0, 3.0);
+        }
+        self.insert_item(item)
+    }
+
+    /// `setMotionTextSlot`.
+    pub(crate) fn set_motion_slot(
+        &mut self,
+        id: ItemId,
+        key: &str,
+        value: &MotionValue,
+    ) -> Result<(), CommandError> {
+        if key.trim().is_empty() {
+            return Err(CommandError::Refused("A slot has no name.".to_owned()));
+        }
+        if let MotionValue::Size(size) = value
+            && (!size.is_finite() || *size <= 0.0)
+        {
+            return Err(CommandError::Refused(
+                "A size is a number above zero.".to_owned(),
+            ));
+        }
+        let item = self.item(id)?;
+        if !matches!(item.content, Content::MotionText(_)) {
+            return Err(CommandError::Refused(
+                "That clip is not a motion text.".to_owned(),
+            ));
+        }
+        let key = key.to_owned();
+        let value = value.clone();
+        self.update(id, |item| {
+            if let Content::MotionText(text) = &mut item.content {
+                text.set(key, value);
+                item.name = first_line(text.headline());
+            }
+        })
     }
 
     /// `addShapeClip`.

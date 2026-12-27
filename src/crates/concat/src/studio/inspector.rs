@@ -102,6 +102,53 @@ impl Studio {
         self.set_text_at(field, value, None);
     }
 
+    /// One text slot of the selected motion-text clip.
+    pub fn motion_slot_text(&mut self, key: &str, value: &str) {
+        self.set_motion_slot(key, model::MotionValue::Text(value.to_owned()));
+    }
+
+    /// One size slot of the selected motion-text clip.
+    pub fn motion_slot_size(&mut self, key: &str, value: f64) {
+        self.set_motion_slot(key, model::MotionValue::Size(value));
+    }
+
+    /// One colour slot of the selected motion-text clip.
+    pub fn motion_slot_colour(&mut self, key: &str, value: slint::Color) {
+        self.set_motion_slot(key, model::MotionValue::Color(doc_view::from_slint(value)));
+    }
+
+    fn set_motion_slot(&mut self, key: &str, value: model::MotionValue) {
+        let Some(id) = self.sole_selection() else {
+            return;
+        };
+        let motion = self
+            .clip(&id)
+            .is_some_and(|clip| matches!(clip.content, Content::MotionText(_)));
+        if !motion {
+            return;
+        }
+        // On the echo, like a title being typed: the monitor follows each
+        // keystroke, and the commit waits for the way out of the field so
+        // a slot is one undo step rather than one per letter.
+        self.commit_targets = vec![id.clone()];
+        self.begin_echo();
+        let key = key.to_owned();
+        self.echo_edit(&id, |clip| {
+            let Content::MotionText(text) = &mut clip.content else {
+                return;
+            };
+            text.set(key.clone(), value.clone());
+            let headline = text.headline().trim();
+            clip.name = if headline.is_empty() {
+                text.template.clone()
+            } else {
+                headline.to_owned()
+            };
+        });
+        self.commit_pending = true;
+        self.request_preview();
+    }
+
     /// The words typed into the Text tab's box, with where the caret ended
     /// up - a byte into `value`, as the box counts - so a run beside the
     /// edit knows whether the new letters are its own; see `set_words`.

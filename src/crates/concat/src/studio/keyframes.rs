@@ -1120,6 +1120,80 @@ impl Studio {
         (knobs, choices)
     }
 
+    /// The published slots of a motion-text clip, as the inspector shows them.
+    pub(super) fn motion_slot_rows(
+        &self,
+        text: Option<&model::MotionText>,
+    ) -> Vec<crate::ui::MotionSlotData> {
+        let Some(text) = text else {
+            return Vec::new();
+        };
+        let package = concat_host::motion_texts::find(&self.host.dirs, &text.template);
+        let published = package.as_ref().map(|package| package.slots.as_slice());
+        let keys: Vec<(String, String, String)> = match published {
+            Some(slots) => slots
+                .iter()
+                .map(|slot| {
+                    (
+                        slot.key.clone(),
+                        slot.name.clone(),
+                        match slot.kind {
+                            concat_host::motion_texts::SlotKind::Text => "text",
+                            concat_host::motion_texts::SlotKind::Color => "color",
+                            concat_host::motion_texts::SlotKind::Size => "size",
+                        }
+                        .to_owned(),
+                    )
+                })
+                .collect(),
+            None => text
+                .slots
+                .iter()
+                .map(|slot| {
+                    let kind = match slot.value {
+                        model::MotionValue::Text(_) => "text",
+                        model::MotionValue::Color(_) => "color",
+                        model::MotionValue::Size(_) => "size",
+                    };
+                    (slot.key.clone(), slot.key.clone(), kind.to_owned())
+                })
+                .collect(),
+        };
+        keys.into_iter()
+            .map(|(key, name, kind)| {
+                let value = text
+                    .slots
+                    .iter()
+                    .find(|slot| slot.key == key)
+                    .map(|slot| &slot.value);
+                let fallback = published.and_then(|slots| {
+                    slots
+                        .iter()
+                        .find(|slot| slot.key == key)
+                        .map(|slot| &slot.default)
+                });
+                let value = value.or(fallback);
+                crate::ui::MotionSlotData {
+                    key: key.into(),
+                    name: name.into(),
+                    kind: kind.into(),
+                    text: match value {
+                        Some(model::MotionValue::Text(words)) => words.as_str().into(),
+                        _ => "".into(),
+                    },
+                    colour: match value {
+                        Some(model::MotionValue::Color(color)) => doc_view::to_slint(*color),
+                        _ => slint::Color::from_rgb_u8(255, 255, 255),
+                    },
+                    size: match value {
+                        Some(model::MotionValue::Size(size)) => *size as f32,
+                        _ => 1.0,
+                    },
+                }
+            })
+            .collect()
+    }
+
     pub(super) fn selected(&self) -> SelectedClipData {
         // The knobs' own targets first; only when there are none, a batch
         // of sounds of different kinds, whose level alone the panel shows.
@@ -1211,8 +1285,28 @@ impl Studio {
         let gradient = shape.gradient.clone();
         let shadow = shape.shadow.clone();
         let enhanced = cut.and_then(|cut| cut.enhanced.as_ref());
+        let motion_clip = match &clip.content {
+            Content::MotionText(text) => Some(text),
+            _ => None,
+        };
+        let motion_slots = self.motion_slot_rows(motion_clip);
+        let motion_package = motion_clip
+            .and_then(|text| concat_host::motion_texts::find(&self.host.dirs, &text.template));
         SelectedClipData {
             present: true,
+            motion_text: motion_clip.is_some(),
+            motion_slots: ModelRc::new(VecModel::from(motion_slots)),
+            motion_note: motion_package
+                .as_ref()
+                .map(|package| package.note.as_str())
+                .unwrap_or("")
+                .into(),
+            motion_tags: motion_package
+                .as_ref()
+                .map(|package| package.tags.join(" · "))
+                .unwrap_or_default()
+                .as_str()
+                .into(),
             batch: targets.len() as i32,
             level_only,
             treatments: ModelRc::new(VecModel::from(self.treatment_states())),
