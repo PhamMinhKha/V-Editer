@@ -7,6 +7,11 @@ version = 1
 duration = 4.0
 enter = 0.45
 exit = 0.35
+note = """
+Name plate in the lower left. The accent bar travels leftward across a full frame width and stops on its rest pose; opacity stays at 1, with no scale, rotation, or squash. The entrance uses a cubic ease-out over 0.45 seconds, so the bar arrives fast and slows into place. The title fades in as one block, opacity only. The subtitle starts about 12 percent of the frame height below its rest pose, rises into place, and fades from transparent to opaque, one word every 0.04 seconds. The hold is still. On the exit, over 0.35 seconds, the bar slides left again on a cubic ease-in and leaves the frame, the title fades, and the subtitle fades. Designed length is 4 seconds. The feeling is calm and informational. Use it while a speaker is on camera, for a name and a role. Do not use it as a centered opener, an intro sting, an ending card, or a transition.
+"""
+tags = ["lower-third", "name", "interview"]
+keywords = ["name", "role", "subtitle", "speaker", "slide-left", "ease-out", "caption-bar"]
 
 [[slot]]
 key = "title"

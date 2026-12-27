@@ -2293,6 +2293,9 @@ fn motion_text_cards(dirs: &concat_host::AppDirs) -> Vec<MotionTextCard> {
             name: package.name,
             version: package.version,
             duration: package.duration,
+            note: package.note,
+            tags: package.tags,
+            keywords: package.keywords,
             slots: package
                 .slots
                 .into_iter()

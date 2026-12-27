@@ -482,7 +482,7 @@ pub fn catalogue() -> Vec<Tool> {
         method(
             "motion_texts_list",
             "List motion text",
-            "Every motion-text template: `id`, `name`, designed `duration`, and the published `slots` (`key`, `name`, `kind` of text, color or size). Lay one with `edit_apply` and an `addMotionTextClip` command naming the template; change a slot with `setMotionTextSlot`.",
+            "Every motion-text template: `id`, `name`, designed `duration`, a full motion `note` (path, timing, easing, opacity, deformation, and the moment it suits), usage `tags`, search `keywords`, and the published `slots` (`key`, `name`, `kind` of text, color or size). Read the note and tags to tell one template from another and to pick a title, an intro, or another moment. Lay one with `edit_apply` and an `addMotionTextClip` command naming the template; change a slot with `setMotionTextSlot`.",
             "motionTexts.list",
             Raw,
         )

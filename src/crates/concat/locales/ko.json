@@ -503,6 +503,7 @@
   "motion.wiggle": "흔들기",
   "motion.zoomIn": "줌 인",
   "motion.zoomOut": "줌 아웃",
+  "motionPanel.note": "메모",
   "motionPanel.slots": "Template",
   "paneSwitcher.addAPanel": "패널 추가",
   "paneSwitcher.changeWhatPanelShows": "이 패널의 내용을 바꾸거나 다른 패널 위로 끌어다 놓으세요",

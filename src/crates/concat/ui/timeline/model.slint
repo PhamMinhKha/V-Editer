@@ -413,6 +413,10 @@ export struct SelectedClipData {
     /// A motion-text template: the Text tab shows its published slots alone.
     motion-text: bool,
     motion-slots: [MotionSlotData],
+    /// What the selected motion-text template's motion does.
+    motion-note: string,
+    /// The selected motion-text template's usage labels, joined for the panel.
+    motion-tags: string,
     /// how many clips the panel writes to: one, or every selected title
     /// when several are selected together, shown by the first's values
     batch: int,

@@ -503,6 +503,7 @@
   "motion.wiggle": "扭动",
   "motion.zoomIn": "放大",
   "motion.zoomOut": "缩小",
+  "motionPanel.note": "备注",
   "motionPanel.slots": "Template",
   "paneSwitcher.addAPanel": "添加面板",
   "paneSwitcher.changeWhatPanelShows": "更改此面板显示的内容，或将其拖到另一个面板上",

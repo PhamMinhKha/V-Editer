@@ -1290,10 +1290,23 @@ impl Studio {
             _ => None,
         };
         let motion_slots = self.motion_slot_rows(motion_clip);
+        let motion_package = motion_clip
+            .and_then(|text| concat_host::motion_texts::find(&self.host.dirs, &text.template));
         SelectedClipData {
             present: true,
             motion_text: motion_clip.is_some(),
             motion_slots: ModelRc::new(VecModel::from(motion_slots)),
+            motion_note: motion_package
+                .as_ref()
+                .map(|package| package.note.as_str())
+                .unwrap_or("")
+                .into(),
+            motion_tags: motion_package
+                .as_ref()
+                .map(|package| package.tags.join(" · "))
+                .unwrap_or_default()
+                .as_str()
+                .into(),
             batch: targets.len() as i32,
             level_only,
             treatments: ModelRc::new(VecModel::from(self.treatment_states())),

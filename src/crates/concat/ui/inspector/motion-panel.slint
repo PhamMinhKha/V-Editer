@@ -18,8 +18,29 @@ export component MotionPanel inherits VerticalLayout {
     callback set-colour(key: string, value: color);
     callback commit();
 
-    Section {
+    if root.selected.motion-note != "" || root.selected.motion-tags != "": Section {
         first: true;
+        SectionHeader {
+            title: I18n.t("motionPanel.note");
+        }
+        SectionBody {
+            if root.selected.motion-note != "": Text {
+                text: root.selected.motion-note;
+                color: Theme.fg;
+                font-size: Theme.fs;
+                wrap: word-wrap;
+            }
+            if root.selected.motion-tags != "": Text {
+                text: root.selected.motion-tags;
+                color: Theme.fg-muted;
+                font-size: Theme.fs-sm;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    Section {
+        first: root.selected.motion-note == "" && root.selected.motion-tags == "";
         SectionHeader {
             title: I18n.t("motionPanel.slots");
         }

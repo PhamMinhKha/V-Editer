@@ -1337,7 +1337,7 @@ component TextCard inherits Rectangle {
 
     opacity: drag.dragging ? 0.45 : 1.0;
     accessible-role: button;
-    accessible-label: root.look.name;
+    accessible-label: root.look.note == "" ? root.look.name : root.look.name + ". " + root.look.note;
     accessible-action-default => { root.applied(); }
 
     drag := DragArea {
@@ -1386,6 +1386,10 @@ component TextCard inherits Rectangle {
             FetchMark {
                 state: root.look.state;
                 fetch => { Library.fetch(root.look.id); }
+            }
+            if root.look.note != "": Tip {
+                text: root.look.tags == "" ? root.look.note : root.look.note + "\n" + root.look.tags;
+                active: touch.has-hover;
             }
             if root.look.own: Rectangle {
                 opacity: touch.has-hover || bin.has-hover ? 1.0 : 0.0;

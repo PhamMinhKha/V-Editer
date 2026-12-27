@@ -48,6 +48,13 @@ pub struct MotionPackage {
     pub id: String,
     /// The name a card shows.
     pub name: String,
+    /// The motion in full: path, timing, easing, opacity, deformation, and
+    /// the moment the template suits. A caller choosing a template reads this.
+    pub note: String,
+    /// Where the template is used: `title`, `intro`, `outro`, `lower-third`, and the like.
+    pub tags: Vec<String>,
+    /// Extra words a search finds the template by.
+    pub keywords: Vec<String>,
     /// The package version an instance records.
     pub version: u32,
     /// Designed length, seconds.
@@ -507,9 +514,14 @@ impl MotionPackage {
             }
             slots.push(slot.slot(bound).map_err(&fail)?);
         }
+        let tags = clean_words(&file.template.tags, "tag").map_err(&fail)?;
+        let keywords = clean_words(&file.template.keywords, "keyword").map_err(&fail)?;
         Ok(MotionPackage {
             id,
             name: file.template.name,
+            note: file.template.note.trim().to_owned(),
+            tags,
+            keywords,
             version: file.template.version.max(1),
             duration: file.template.duration.max(0.2),
             enter: file.template.enter.max(0.0),
@@ -585,6 +597,15 @@ struct File {
 struct Head {
     id: String,
     name: String,
+    /// What the motion does. Absent on an older package.
+    #[serde(default)]
+    note: String,
+    /// Usage labels. Absent on an older package.
+    #[serde(default)]
+    tags: Vec<String>,
+    /// Extra search words. Absent on an older package.
+    #[serde(default)]
+    keywords: Vec<String>,
     #[serde(default = "one")]
     version: u32,
     #[serde(default = "three")]
@@ -597,6 +618,44 @@ struct Head {
 
 fn one() -> u32 {
     1
+}
+
+/// Trimmed, lower-case, and with the blanks dropped. A label with a space
+/// is two words a search cannot tell from two labels.
+fn clean_words(words: &[String], what: &str) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    for word in words {
+        let word = word.trim().to_lowercase();
+        if word.is_empty() {
+            continue;
+        }
+        if word.chars().any(char::is_whitespace) {
+            return Err(format!("a {what} is one word: `{word}`"));
+        }
+        if !out.iter().any(|held| held == &word) {
+            out.push(word);
+        }
+    }
+    Ok(out)
+}
+
+/// Whether every word of `query`, in lower case, is in the template's name,
+/// id, note, tags or keywords. An empty query matches every template.
+pub fn found_by(package: &MotionPackage, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    if query.is_empty() {
+        return true;
+    }
+    let mut about = vec![
+        package.name.to_lowercase(),
+        package.id.to_lowercase(),
+        package.note.to_lowercase(),
+    ];
+    about.extend(package.tags.iter().cloned());
+    about.extend(package.keywords.iter().map(|word| word.to_lowercase()));
+    query
+        .split_whitespace()
+        .all(|word| about.iter().any(|text| text.contains(word)))
 }
 fn three() -> f64 {
     3.0
@@ -1414,6 +1473,14 @@ enter = "pop"
     fn builtins_parse_and_a_bad_slot_is_refused() {
         assert_eq!(builtins().len(), 3);
         assert_eq!(builtins()[0].id, "concat.letter-pop");
+        for package in builtins() {
+            assert!(
+                package.note.len() > 280,
+                "{} note is too short to tell it from another template",
+                package.id
+            );
+            assert!(!package.tags.is_empty(), "{} has no tags", package.id);
+        }
         let package = MotionPackage::parse(OWN, false).expect("reads");
         assert_eq!(package.slots[0].key, "line");
         let bad = OWN.replace("layer = \"line\"", "layer = \"nope\"");
@@ -1462,6 +1529,41 @@ file = "../secret.png"
         };
         let drawn = paint(&fonts, &dirs, &missing, 320, 180, 0.0, 2.0).expect("placeholder");
         assert!(drawn.block_width > 0);
+    }
+
+    #[test]
+    fn a_search_reads_a_templates_name_note_tags_and_keywords() {
+        let letter = builtins()
+            .iter()
+            .find(|package| package.id == "concat.letter-pop")
+            .expect("letter pop");
+        let lower = builtins()
+            .iter()
+            .find(|package| package.id == "concat.lower-third")
+            .expect("lower third");
+        for query in ["letter", "glyph", "0.045", "back-out glyph"] {
+            assert!(found_by(letter, query), "{query} finds nothing");
+            assert!(!found_by(lower, query), "{query} finds the lower third");
+        }
+        assert!(found_by(lower, "interview"));
+        assert!(found_by(lower, "lower-third"));
+        assert!(found_by(lower, "ease-out"));
+        assert!(!found_by(lower, "interview glyph"), "every word counts");
+        let icon = builtins()
+            .iter()
+            .find(|package| package.id == "concat.icon-title")
+            .expect("icon title");
+        assert!(found_by(icon, "zoom-out"));
+        assert!(!found_by(letter, "zoom-out"));
+        let plain = MotionPackage::parse(OWN, false).expect("reads");
+        assert!(plain.note.is_empty() && plain.tags.is_empty());
+        assert!(found_by(&plain, "card"));
+        let spaced = OWN.replace(
+            "name = \"Card\"",
+            "name = \"Card\"\ntags = [\"lower third\"]",
+        );
+        let error = MotionPackage::parse(&spaced, false).expect_err("space");
+        assert!(error.message.contains("one word"), "{error}");
     }
 
     #[test]

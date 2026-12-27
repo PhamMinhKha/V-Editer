@@ -503,6 +503,7 @@
   "motion.wiggle": "ウィグル",
   "motion.zoomIn": "ズームイン",
   "motion.zoomOut": "ズームアウト",
+  "motionPanel.note": "メモ",
   "motionPanel.slots": "Template",
   "paneSwitcher.addAPanel": "パネルを追加",
   "paneSwitcher.changeWhatPanelShows": "このパネルの表示内容を変えるか、別のパネルへドラッグします",

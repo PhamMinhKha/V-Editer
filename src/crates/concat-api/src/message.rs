@@ -858,6 +858,12 @@ pub struct MotionTextCard {
     pub version: u32,
     /// Designed length, seconds.
     pub duration: f64,
+    /// The motion in full: path, timing, easing, opacity, deformation, and the moment it suits.
+    pub note: String,
+    /// Where the template is used, such as `title`, `intro` or `lower-third`.
+    pub tags: Vec<String>,
+    /// Extra words a search finds the template by.
+    pub keywords: Vec<String>,
     /// Published slots, in order.
     pub slots: Vec<MotionTextSlot>,
 }
