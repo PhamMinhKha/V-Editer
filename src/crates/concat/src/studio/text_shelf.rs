@@ -201,11 +201,13 @@ impl Studio {
             .filter(|package| concat_host::motion_texts::found_by(package, query))
             .map(|package| {
                 let id = format!("motion/{}", package.id);
+                let liked = self.prefs.favourites.iter().any(|held| held == &id);
                 TextCardData {
                     id: id.as_str().into(),
                     name: package.name.as_str().into(),
                     note: package.note.as_str().into(),
                     tags: package.tags.join(" · ").as_str().into(),
+                    liked,
                     art: self
                         .text_shelf
                         .pictures
@@ -276,6 +278,7 @@ impl Studio {
             name: name.as_str().into(),
             note: "".into(),
             tags: "".into(),
+            liked: false,
             art: self
                 .text_shelf
                 .pictures

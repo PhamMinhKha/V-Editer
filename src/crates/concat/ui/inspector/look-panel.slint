@@ -33,6 +33,8 @@ export struct TextCardData {
     note: string,
     /// A motion-text template's usage labels, joined for the card. Empty on a text style.
     tags: string,
+    /// Marked by the person. Only a motion-text card offers the mark.
+    liked: bool,
     art: image,
     /// Saved by the person, so theirs to delete.
     own: bool,

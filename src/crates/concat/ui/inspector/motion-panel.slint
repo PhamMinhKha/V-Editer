@@ -3,13 +3,14 @@
 
 import { I18n } from "../i18n.slint";
 import { Theme } from "../theme/theme.slint";
-import { Row, Section, SectionBody, SectionHeader } from "../primitives/panel.slint";
+import { IconButton, Row, Section, SectionBody, SectionHeader } from "../primitives/panel.slint";
+import { Glyph } from "../icons.slint";
 import { ColourField, Param, ParamFormat } from "controls.slint";
 import { SelectedClipData } from "../timeline/model.slint";
 
 // The Text tab of a motion-text clip: only the slots the template
 // published. Font, stroke and the rest of a title's look stay in the
-// package.
+// package. The motion note stays closed until the three dots open it.
 export component MotionPanel inherits VerticalLayout {
     in property <SelectedClipData> selected;
 
@@ -18,12 +19,32 @@ export component MotionPanel inherits VerticalLayout {
     callback set-colour(key: string, value: color);
     callback commit();
 
-    if root.selected.motion-note != "" || root.selected.motion-tags != "": Section {
+    property <bool> details-open;
+    property <string> details-for: root.selected.id;
+    changed details-for => {
+        root.details-open = false;
+    }
+
+    Section {
         first: true;
-        SectionHeader {
-            title: I18n.t("motionPanel.note");
+        Rectangle {
+            height: 36px;
+            SectionHeader {
+                width: parent.width;
+                height: parent.height;
+                title: I18n.t("motionPanel.slots");
+            }
+            if root.selected.motion-note != "" || root.selected.motion-tags != "": IconButton {
+                x: parent.width - self.width - 8px;
+                y: (parent.height - self.height) / 2;
+                glyph: Glyph.more;
+                label: I18n.t("motionPanel.details");
+                icon-size: 14px;
+                checked: root.details-open;
+                clicked => { root.details-open = !root.details-open; }
+            }
         }
-        SectionBody {
+        if root.details-open: SectionBody {
             if root.selected.motion-note != "": Text {
                 text: root.selected.motion-note;
                 color: Theme.fg;
@@ -36,13 +57,6 @@ export component MotionPanel inherits VerticalLayout {
                 font-size: Theme.fs-sm;
                 wrap: word-wrap;
             }
-        }
-    }
-
-    Section {
-        first: root.selected.motion-note == "" && root.selected.motion-tags == "";
-        SectionHeader {
-            title: I18n.t("motionPanel.slots");
         }
         SectionBody {
             for slot[index] in root.selected.motion-slots: VerticalLayout {

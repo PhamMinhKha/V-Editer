@@ -1337,7 +1337,7 @@ component TextCard inherits Rectangle {
 
     opacity: drag.dragging ? 0.45 : 1.0;
     accessible-role: button;
-    accessible-label: root.look.note == "" ? root.look.name : root.look.name + ". " + root.look.note;
+    accessible-label: root.look.name;
     accessible-action-default => { root.applied(); }
 
     drag := DragArea {
@@ -1387,9 +1387,58 @@ component TextCard inherits Rectangle {
                 state: root.look.state;
                 fetch => { Library.fetch(root.look.id); }
             }
-            if root.look.note != "": Tip {
-                text: root.look.tags == "" ? root.look.note : root.look.note + "\n" + root.look.tags;
-                active: touch.has-hover;
+            // A motion card keeps its note behind the three dots, and its
+            // like on the corner. Neither click places the template.
+            if root.look.note != "": Rectangle {
+                x: 4px;
+                y: 4px;
+                width: 22px;
+                height: 22px;
+                border-radius: Theme.r-sm;
+                visible: touch.has-hover || more-touch.has-hover || details.is-open;
+                background: more-touch.has-hover ? Theme.raised : Theme.sample-ground;
+
+                Icon {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    glyph: Glyph.more;
+                    size: 12px;
+                    tint: Theme.fg-muted;
+                }
+                more-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { details.show(); }
+                }
+                Tip {
+                    text: I18n.t("motionPanel.details");
+                    active: more-touch.has-hover;
+                }
+            }
+            if root.look.note != "": Rectangle {
+                x: parent.width - self.width - 4px;
+                y: 4px;
+                width: 22px;
+                height: 22px;
+                border-radius: Theme.r-sm;
+                visible: root.look.liked || touch.has-hover || like-touch.has-hover;
+                background: like-touch.has-hover ? Theme.raised : Theme.sample-ground;
+
+                Icon {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    glyph: Glyph.sparkle;
+                    size: 12px;
+                    filled: root.look.liked;
+                    tint: root.look.liked ? Theme.accent : Theme.fg-muted;
+                }
+                like-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { Library.favourite(root.look.id, !root.look.liked); }
+                }
+                Tip {
+                    text: I18n.t("mediaPane.likeTemplate");
+                    active: like-touch.has-hover;
+                }
             }
             if root.look.own: Rectangle {
                 opacity: touch.has-hover || bin.has-hover ? 1.0 : 0.0;
@@ -1414,6 +1463,51 @@ component TextCard inherits Rectangle {
                 Tip {
                     text: I18n.t("common.delete");
                     active: bin.has-hover;
+                }
+            }
+        }
+    }
+
+    details := PopupWindow {
+        x: 0;
+        y: root.height + 4px;
+        width: 240px;
+        height: 220px;
+        close-policy: close-on-click-outside;
+
+        Rectangle {
+            background: Theme.raised;
+            border-width: 1px;
+            border-color: Theme.line-strong;
+            border-radius: Theme.r;
+            clip: true;
+
+            PaneScroll {
+                width: parent.width;
+                height: parent.height;
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 6px;
+                    alignment: start;
+
+                    Text {
+                        text: root.look.name;
+                        color: Theme.fg;
+                        font-size: Theme.fs;
+                        wrap: word-wrap;
+                    }
+                    if root.look.tags != "": Text {
+                        text: root.look.tags;
+                        color: Theme.fg-muted;
+                        font-size: Theme.fs-sm;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: root.look.note;
+                        color: Theme.fg;
+                        font-size: Theme.fs-sm;
+                        wrap: word-wrap;
+                    }
                 }
             }
         }
